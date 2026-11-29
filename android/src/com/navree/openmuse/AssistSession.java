@@ -13,6 +13,7 @@ import android.service.voice.VoiceInteractionSession;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -41,10 +42,11 @@ public class AssistSession extends VoiceInteractionSession implements Host {
     private int touch = TOUCH_ALL;
     private final Rect region = new Rect(); // in CSS pixels, from the page
     private boolean acting;
+    private boolean promptShowing;
     private final Runnable endAction = new Runnable() {
         @Override public void run() {
             acting = false;
-            if (web != null) web.setAlpha(1f);
+            if (web != null && !promptShowing) web.setAlpha(1f);
             refreshInsets();
         }
     };
@@ -66,14 +68,32 @@ public class AssistSession extends VoiceInteractionSession implements Host {
         });
     }
 
+    /** Hides the assistant while Hands shows an on-screen Allow/Deny prompt at the bottom. */
+    static void setPromptShowing(final boolean on) {
+        main.post(new Runnable() {
+            @Override public void run() {
+                AssistSession s = current;
+                if (s == null || s.web == null) return;
+                s.promptShowing = on;
+                s.web.setAlpha(on || s.acting ? 0f : 1f);
+                s.refreshInsets();
+            }
+        });
+    }
+
     static boolean showing() { return current != null; }
 
     @Override public void onCreate() {
         super.onCreate();
         try {
-            getWindow().getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            getWindow().getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            getWindow().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            Window w = getWindow().getWindow();
+            if (Build.VERSION.SDK_INT >= 30) {
+                w.setDecorFitsSystemWindows(false);
+            } else {
+                w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         } catch (Exception ignored) {}
     }
 
@@ -82,14 +102,18 @@ public class AssistSession extends VoiceInteractionSession implements Host {
         root.setBackgroundColor(Color.TRANSPARENT);
         root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets in) {
-                int bottom;
                 if (Build.VERSION.SDK_INT >= 30) {
-                    bottom = Math.max(in.getInsets(android.view.WindowInsets.Type.ime()).bottom,
-                            in.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom);
-                } else {
-                    bottom = in.getSystemWindowInsetBottom();
+                    android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                    android.graphics.Insets ime = in.getInsets(android.view.WindowInsets.Type.ime());
+                    int bottom = Math.max(bars.bottom, ime.bottom);
+                    if (root.getPaddingLeft() != bars.left || root.getPaddingTop() != bars.top
+                            || root.getPaddingRight() != bars.right || root.getPaddingBottom() != bottom) {
+                        root.setPadding(bars.left, bars.top, bars.right, bottom);
+                    }
+                    return android.view.WindowInsets.CONSUMED;
                 }
-                if (root.getPaddingBottom() != bottom) root.setPadding(0, 0, 0, bottom);
+                int top = in.getSystemWindowInsetTop();
+                if (root.getPaddingTop() != top) root.setPadding(0, top, 0, 0);
                 return in;
             }
         });
@@ -179,7 +203,7 @@ public class AssistSession extends VoiceInteractionSession implements Host {
 
     @Override public void onComputeInsets(Insets out) {
         super.onComputeInsets(out);
-        if (acting || touch == TOUCH_NONE) {
+        if (acting || promptShowing || touch == TOUCH_NONE) {
             out.touchableInsets = Insets.TOUCHABLE_INSETS_REGION;
             out.touchableRegion.setEmpty();
         } else if (touch == TOUCH_REGION && web != null) {

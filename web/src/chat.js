@@ -403,11 +403,15 @@ function SetupBanners() {
 
 function Empty() {
   const s = store.settings || {};
-  const crowded = s.hasKey === false || bridge.call('phoneControlOn') === false;
-  return html`<div class="empty">
-    <${Mascot} state=${mood()} level=${V.level * 100} size=${MINI ? (crowded ? 84 : 104) : crowded ? 112 : 148} />
+  const needKey = s.hasKey === false;
+  const needPhone = bridge.call('phoneControlOn') === false;
+  const crowded = needKey || needPhone;
+  const both = needKey && needPhone;
+  const moSize = MINI ? (crowded ? 68 : 92) : both ? 84 : crowded ? 100 : 128;
+  return html`<div class=${'empty' + (crowded ? ' crowded' : '') + (both ? ' both' : '')}>
+    <${Mascot} state=${mood()} level=${V.level * 100} size=${moSize} />
     <h1 class="greet">${MINI ? 'What can I do for you?' : 'What should we do on your phone?'}</h1>
-    <div class="banners"><${SetupBanners} /></div>
+    ${crowded ? html`<div class="banners"><${SetupBanners} /></div>` : null}
     <div class="sugs">${SUGS.map(byId).filter(Boolean).map((t) =>
       html`<button class="sug" onClick=${() => runTemplate(t.prompt, t.title)}><${Icon} name=${t.icon} size=${16} /><span>${t.title}</span></button>`)}</div>
     ${MINI ? null : html`<button class="linkish lib-open" onClick=${() => setStore({ tab: 'library' })}><${Icon} name="library" size=${16} /> Browse ${TEMPLATES.length} things I can do</button>`}
@@ -441,14 +445,14 @@ function VoicePanel() {
   }[VM.phase] || 'Tap Mo to talk';
   const text = VM.phase === 'speaking' ? speakable(VM.reply).slice(0, 200) : VM.heard;
   return html`<div class="voice-panel">
-    <${Mascot} state=${mood()} level=${V.level * 100} size=${96} tap=${C.taps} onClick=${C.busy ? undefined : tap} label="Talk to OpenMuse" />
+    <${Mascot} state=${mood()} level=${V.level * 100} size=${MINI ? 68 : 84} tap=${C.taps} onClick=${C.busy ? undefined : tap} label="Talk to OpenMuse" />
     <div class="vp-label">${label}</div>
     ${text ? html`<div class="vp-text">${text}</div>` : null}
     <div class="vp-row">
       <button class="icon-btn" aria-label=${V.speakReplies ? 'Don\'t read answers aloud' : 'Read answers aloud'} onClick=${() => setVoicePref('speakReplies', !V.speakReplies)}>
         <${Icon} name=${V.speakReplies ? 'volume' : 'mute'} /></button>
       ${C.busy ? html`<button class="btn stop" onClick=${stopTask}><${Icon} name="stop" size=${14} stroke=${3} /> Stop</button>` : null}
-      <button class="btn" onClick=${vmStop}><${Icon} name="keyboard" size=${16} /> Type instead</button>
+      <button class="btn small" onClick=${vmStop}><${Icon} name="keyboard" size=${16} /> Type instead</button>
     </div>
   </div>`;
 }
@@ -464,7 +468,8 @@ function Composer() {
     const el = ta.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, Math.round(window.innerHeight * 0.35)) + 'px';
+    const cap = Math.max(88, Math.min(168, Math.round((window.visualViewport ? window.visualViewport.height : window.innerHeight) * 0.32)));
+    el.style.height = Math.min(el.scrollHeight, cap) + 'px';
     localStorage.setItem('muse.draft', text);
   }, [text]);
 
@@ -475,27 +480,33 @@ function Composer() {
     const join = (t) => (base && t ? base.replace(/\s*$/, ' ') : base) + t;
     startListening({ vad: false, onPartial: (t) => setText(join(t)), onFinal: (t) => { if (t) setText(join(t)); } });
   };
-  const submit = () => {
+  const submit = (e) => {
+    if (e) e.preventDefault();
     const t = text.trim();
     if (!t) return;
     if (V.listening) cancelListening();
     if (sendText(t)) setText('');
   };
   const onKey = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && (e.ctrlKey || e.metaKey || !('ontouchstart' in window))) { e.preventDefault(); submit(); }
+    if (e.key === 'Enter' && !e.shiftKey && (e.ctrlKey || e.metaKey || !('ontouchstart' in window))) {
+      e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
+      submit();
+    }
   };
   const has = !!text.trim();
-  return html`<div class="composer">
+  return html`<form class="composer" onSubmit=${submit}>
     <div class=${'comp-box' + (V.listening ? ' rec' : '')}>
-      <textarea ref=${ta} name="message" rows="1" placeholder=${V.listening ? 'Listening…' : 'Message OpenMuse…'} value=${text}
-        onInput=${(e) => setText(e.target.value)} onKeyDown=${onKey} autocapitalize="sentences" enterkeyhint="send" aria-label="Message" />
-      ${has ? null : html`<button class="icon-btn vm-btn" aria-label="Voice mode: talk and hear answers" title="Voice mode" onClick=${vmStart}><${Icon} name="wave" size=${20} /></button>`}
+      <label for="chat-msg" class="sr-only">Message OpenMuse</label>
+      <textarea id="chat-msg" ref=${ta} name="message" rows="1" placeholder=${V.listening ? 'Listening…' : 'Message OpenMuse…'} value=${text}
+        onInput=${(e) => setText(e.target.value)} onKeyDown=${onKey} autocapitalize="sentences" enterkeyhint="send" />
+      ${has ? null : html`<button type="button" class="icon-btn vm-btn" aria-label="Voice mode: talk and hear answers" title="Voice mode" onClick=${vmStart}><${Icon} name="wave" size=${20} /></button>`}
       ${has && !V.listening
-        ? html`<button class="send" onClick=${submit} aria-label="Send"><${Icon} name="arrowUp" size=${20} stroke=${2.6} /></button>`
-        : html`<button class=${'send mic' + (V.listening ? ' on' : '')} onClick=${dictate} aria-label=${V.listening ? 'Stop dictating' : 'Dictate'} style=${`--lvl:${V.level}`}>
+        ? html`<button type="submit" class="send" aria-label="Send"><${Icon} name="arrowUp" size=${20} stroke=${2.6} /></button>`
+        : html`<button type="button" class=${'send mic' + (V.listening ? ' on' : '')} onClick=${dictate} aria-label=${V.listening ? 'Stop dictating' : 'Dictate'} style=${`--lvl:${V.level}`}>
             <${Icon} name=${V.listening ? 'check' : 'mic'} size=${20} stroke=${2.4} /></button>`}
     </div>
-  </div>`;
+  </form>`;
 }
 
 function HistorySheet({ onClose }) {
@@ -509,7 +520,7 @@ function HistorySheet({ onClose }) {
     setConfirm('');
     if (id === C.id) newChat();
   };
-  return html`<${Sheet} title="Conversations" onClose=${onClose} tall=${list.length > 6}>
+  return html`<${Sheet} title="Conversations" onClose=${onClose}>
     ${!list.length ? html`<div class="muted pad">No conversations yet. Ask OpenMuse something and it shows up here.</div>` : null}
     <div class="conv-list">
       ${list.map((x) => html`<div class=${'conv-row' + (x.id === C.id ? ' on' : '')} key=${x.id}>
@@ -567,22 +578,24 @@ export function ChatView() {
         <button class="icon-btn" aria-label="Open the OpenMuse app" onClick=${() => { if (C.id) localStorage.setItem('muse.openConv', C.id); bridge.call('openApp'); }}><${Icon} name="expand" size=${18} /></button>
         <button class="icon-btn" aria-label="Minimize" onClick=${() => bridge.call('minimize')}><${Icon} name="minimize" size=${21} /></button>
       </header>`
-    : html`<header class="chat-head">
+      : html`<header class="chat-head">
         <button class="icon-btn" aria-label="Past conversations" onClick=${() => setHist(true)}><${Icon} name="history" size=${20} /></button>
         <${ModelSwitch} />
         <button class="icon-btn" aria-label="New conversation" onClick=${newChat}><${Icon} name="newChat" size=${20} /></button>
-      </header>
-      ${empty ? null : html`<div class="chat-sub">
-        <span class="sub-title">${C.title || 'Conversation'}</span>
-        ${showUsage ? html`<span class="usage" title="This task so far">${money(C.usage.cost)} · ${tokens(C.usage.input + C.usage.output)} tokens</span>` : null}
-      </div>`}`}
+      </header>`}
     ${C.other && C.other !== C.id ? html`<button class="other-task" onClick=${() => openConversation(C.other)}>
         <${Spinner} size=${14} /><span>OpenMuse is working in another conversation</span><b>View</b></button>` : null}
-    <div class=${'msgs' + (empty ? ' is-empty' : '')} ref=${scroller} onScroll=${onScroll}>
-      ${empty ? html`<${Empty} />` : html`<${Transcript} />`}
-      ${C.busy && !C.items.some((x) => x && x.k !== 'user') ? html`<div class="working"><${Spinner} size=${14} /> Starting…</div>` : null}
+    <div class="msgs-stage">
+      <div class=${'msgs' + (empty ? ' is-empty' : '')} ref=${scroller} onScroll=${onScroll}>
+        ${!MINI && !empty ? html`<div class="thread-meta">
+          <span class="sub-title">${C.title || 'Conversation'}</span>
+          ${showUsage && !C.busy ? html`<span class="usage" title="Tokens and estimated spend">${money(C.usage.cost)} · ${tokens(C.usage.input + C.usage.output)} tok</span>` : null}
+        </div>` : null}
+        ${empty ? html`<${Empty} />` : html`<${Transcript} />`}
+        ${C.busy && !C.items.some((x) => x && x.k !== 'user') ? html`<div class="working"><${Spinner} size=${14} /> Starting…</div>` : null}
+      </div>
+      ${away && !empty ? html`<button class="jump" aria-label="Scroll to the latest" onClick=${toBottom}><${Icon} name="down" size=${18} /></button>` : null}
     </div>
-    ${away && !empty ? html`<button class="jump" aria-label="Scroll to the latest" onClick=${toBottom}><${Icon} name="down" size=${18} /></button>` : null}
     ${VM.on ? html`<${VoicePanel} />` : C.busy ? html`<${RunBar} />` : html`<${Composer} />`}
     ${hist ? html`<${HistorySheet} onClose=${() => setHist(false)} />` : null}
   </div>`;

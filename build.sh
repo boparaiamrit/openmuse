@@ -44,7 +44,7 @@ cp "$OUT/base.apk" "$OUT/unsigned.apk"
 
 if [ ! -f "$KEYSTORE" ]; then
   mkdir -p "$(dirname "$KEYSTORE")"
-  PASS=$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20)
+  PASS=$(openssl rand -hex 12)
   keytool -genkeypair -keystore "$KEYSTORE" -storepass "$PASS" -keypass "$PASS" -alias openmuse \
     -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=OpenMuse, O=Navree" >/dev/null 2>&1
   echo "$PASS" > "$KEYSTORE.pass"; chmod 600 "$KEYSTORE" "$KEYSTORE.pass"

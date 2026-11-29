@@ -309,11 +309,11 @@ public class Bubble implements Host {
     }
 
     private void buildPanel() {
-        final DisplayMetrics m = screen();
+        final DisplayMetrics init = screen();
+        final boolean[] imeOpen = {false};
         // The window covers the whole screen (transparent) and the chat is a
-        // sheet at its bottom. When the keyboard opens, Android shrinks the
-        // window (or reports the keyboard as an inset): the sheet then gets
-        // shorter so the message box stays just above the keyboard.
+        // sheet at its bottom. On API 30+, WindowInsets report exact top/IME/nav
+        // bars; on API 26–29, SOFT_INPUT_ADJUST_RESIZE shrinks the window.
         panel = new FrameLayout(ctx) {
             @Override public boolean dispatchKeyEvent(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP) {
@@ -326,8 +326,10 @@ public class Bubble implements Host {
             }
 
             @Override protected void onMeasure(int w, int h) {
+                DisplayMetrics cur = screen();
                 int avail = MeasureSpec.getSize(h) - getPaddingTop() - getPaddingBottom();
-                int want = Math.max(dp(220), Math.min(Math.round(m.heightPixels * 0.72f), avail - dp(12)));
+                float ratio = imeOpen[0] ? 0.92f : 0.68f;
+                int want = Math.max(dp(220), Math.min(Math.round(cur.heightPixels * ratio), avail - dp(8)));
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sheet.getLayoutParams();
                 if (lp.height != want) lp.height = want;
                 super.onMeasure(w, h);
@@ -340,19 +342,22 @@ public class Bubble implements Host {
                 return super.onTouchEvent(e);
             }
         };
-        panel.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
-            @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets in) {
-                int bottom = 0;
-                if (Build.VERSION.SDK_INT >= 30) {
-                    bottom = Math.max(in.getInsets(android.view.WindowInsets.Type.ime()).bottom,
-                            in.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom);
-                } else {
-                    bottom = in.getSystemWindowInsetBottom();
+        if (Build.VERSION.SDK_INT >= 30) {
+            panel.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets in) {
+                    android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                    android.graphics.Insets ime = in.getInsets(android.view.WindowInsets.Type.ime());
+                    int bottom = Math.max(bars.bottom, ime.bottom);
+                    imeOpen[0] = ime.bottom > bars.bottom + 40;
+                    if (panel.getPaddingLeft() != bars.left || panel.getPaddingTop() != bars.top
+                            || panel.getPaddingRight() != bars.right || panel.getPaddingBottom() != bottom) {
+                        panel.setPadding(bars.left, bars.top, bars.right, bottom);
+                    }
+                    if (web != null) web.evaluateJavascript("window.__museIme&&window.__museIme(" + imeOpen[0] + ")", null);
+                    return in;
                 }
-                if (panel.getPaddingBottom() != bottom) panel.setPadding(0, 0, 0, bottom);
-                return in;
-            }
-        });
+            });
+        }
         panel.setBackgroundColor(Color.parseColor("#33000000")); // a light scrim over the app behind
         sheet = new FrameLayout(ctx);
         GradientDrawable bg = new GradientDrawable();
@@ -368,13 +373,14 @@ public class Bubble implements Host {
             @Override public void onPermissionRequest(android.webkit.PermissionRequest r) { r.deny(); }
         });
         sheet.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        panel.addView(sheet, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, Math.round(m.heightPixels * 0.72f), Gravity.BOTTOM));
+        panel.addView(sheet, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, Math.round(init.heightPixels * 0.68f), Gravity.BOTTOM));
         plp = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | (Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN : 0),
                 PixelFormat.TRANSLUCENT);
         panel.setVisibility(View.GONE);
         plp.gravity = Gravity.BOTTOM;
-        plp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        if (Build.VERSION.SDK_INT < 30) plp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         wm.addView(panel, plp);
         web.loadUrl(WebHost.ORIGIN + "/index.html?mini=1");
     }

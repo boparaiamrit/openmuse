@@ -96,23 +96,33 @@ function TemplateForm({ t, onClose, onRun, onEdit }) {
   const ready = t.fields.every((f) => (values[f] || '').trim());
   const text = fill(t.prompt, values);
   const set = (f, v) => setValues((o) => ({ ...o, [f]: v }));
-  return html`<${Sheet} title=${t.title} onClose=${onClose} class="tpl-form">
-    <div class="col gap">
+  const submit = (e) => {
+    if (e) e.preventDefault();
+    if (ready) onRun(text, values);
+  };
+  return html`<${Sheet} title=${t.title} onClose=${onClose} class="tpl-form"
+      footer=${html`<div class="row gap">
+        <button type="button" class="btn" onClick=${() => onEdit(text, values)}><${Icon} name="edit" size=${15} /> Edit first</button>
+        <div class="grow" />
+        <button type="button" class="btn primary" disabled=${!ready} onClick=${() => onRun(text, values)}><${Icon} name="send" size=${15} /> Ask OpenMuse</button>
+      </div>`}>
+    <form class="col gap" onSubmit=${submit}>
       ${t.fields.map((f, i) => {
         const [label, ph] = FIELDS[f] || [f, ''];
         const long = f === 'notes' || f === 'message' || f === 'details';
         return html`<label class="fld"><span>${label}</span>
-          ${long ? html`<textarea ref=${i === 0 ? first : null} rows="3" placeholder=${ph} value=${values[f]} onInput=${(e) => set(f, e.target.value)} />`
+          ${long ? html`<textarea ref=${i === 0 ? first : null} rows="2" placeholder=${ph} value=${values[f]} onInput=${(e) => set(f, e.target.value)} />`
             : html`<input ref=${i === 0 ? first : null} placeholder=${ph} value=${values[f]} onInput=${(e) => set(f, e.target.value)}
-                onKeyDown=${(e) => { if (e.key === 'Enter' && ready) onRun(text, values); }} />`}
+                onKeyDown=${(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (e.isComposing || e.keyCode === 229) return;
+                    if (ready) onRun(text, values);
+                  }
+                }} />`}
         </label>`;
       })}
       <div class="tpl-preview">${text}</div>
-      <div class="row gap">
-        <button class="btn" onClick=${() => onEdit(text, values)}><${Icon} name="edit" size=${15} /> Edit first</button>
-        <div class="grow" />
-        <button class="btn primary" disabled=${!ready} onClick=${() => onRun(text, values)}><${Icon} name="send" size=${15} /> Ask OpenMuse</button>
-      </div>
-    </div>
+    </form>
   </${Sheet}>`;
 }

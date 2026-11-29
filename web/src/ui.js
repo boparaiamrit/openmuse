@@ -24,8 +24,8 @@ export function Select({ value, options, onChange, title, disabled }) {
   </span>`;
 }
 
-// A bottom sheet with a grabber, title and close button.
-export function Sheet({ title, onClose, children, actions, tall, small, class: cls = '' }) {
+// A bottom sheet with a grabber, title, scrollable body and optional sticky footer.
+export function Sheet({ title, onClose, children, actions, footer, tall, small, class: cls = '' }) {
   const ref = useRef();
   useEffect(() => {
     const off = pushBack(onClose);
@@ -39,6 +39,7 @@ export function Sheet({ title, onClose, children, actions, tall, small, class: c
       <div class="sheet-grab" aria-hidden="true"><span /></div>
       ${title ? html`<div class="sheet-head"><b>${title}</b><div class="grow" />${actions}<button class="icon-btn" onClick=${onClose} aria-label="Close"><${Icon} name="x" /></button></div>` : null}
       <div class="sheet-body">${children}</div>
+      ${footer ? html`<div class="sheet-foot">${footer}</div>` : null}
     </div>
   </div>`;
 }

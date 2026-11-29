@@ -122,6 +122,24 @@ export function useResumeRefresh(every = 4000) {
   return () => setTimeout(() => force((n) => n + 1), 400);
 }
 
+// ---- keyboard / IME state (hides the bottom tab bar so typing has room) ----
+let nativeIme = false;
+let baseHeight = window.innerHeight || 0;
+function syncKeyboard() {
+  const vv = window.visualViewport;
+  const h = vv ? vv.height : window.innerHeight;
+  if (!nativeIme && h > baseHeight) baseHeight = h;
+  const focused = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && !document.activeElement.readOnly;
+  const shrunk = baseHeight > 0 && baseHeight - h > 110;
+  const shortFocused = !!focused && h < 560;
+  document.documentElement.classList.toggle('kb-open', !!(nativeIme || shrunk || shortFocused));
+}
+window.__museIme = (open) => { nativeIme = !!open; syncKeyboard(); };
+window.addEventListener('focusin', () => setTimeout(syncKeyboard, 40));
+window.addEventListener('focusout', () => setTimeout(syncKeyboard, 80));
+window.addEventListener('resize', syncKeyboard);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', syncKeyboard);
+
 // ---- back button: the app asks us first; return true if we handled it ----
 const backStack = [];
 export function pushBack(f) {

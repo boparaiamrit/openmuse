@@ -55,7 +55,7 @@ public class Hands extends AccessibilityService {
 
     private View banner;
     private View prompt;
-    private final Runnable hideBanner = new Runnable() { @Override public void run() { removeView(banner); banner = null; } };
+    private final Runnable hideBanner = new Runnable() { @Override public void run() { removeView(banner); banner = null; bannerLP = null; } };
 
 
     public static Hands get() { return instance; }
@@ -272,15 +272,20 @@ public class Hands extends AccessibilityService {
     private boolean gesture(Path p, long ms) throws Exception {
         GestureDescription g = new GestureDescription.Builder()
                 .addStroke(new GestureDescription.StrokeDescription(p, 0, Math.max(1, ms))).build();
-        final CountDownLatch done = new CountDownLatch(1);
-        final AtomicBoolean ok = new AtomicBoolean(false);
-        boolean sent = dispatchGesture(g, new GestureResultCallback() {
-            @Override public void onCompleted(GestureDescription d) { ok.set(true); done.countDown(); }
-            @Override public void onCancelled(GestureDescription d) { done.countDown(); }
-        }, main);
-        if (!sent) return false;
-        done.await(ms + 3000, TimeUnit.MILLISECONDS);
-        return ok.get();
+        setBannerPassThrough(true);
+        try {
+            final CountDownLatch done = new CountDownLatch(1);
+            final AtomicBoolean ok = new AtomicBoolean(false);
+            boolean sent = dispatchGesture(g, new GestureResultCallback() {
+                @Override public void onCompleted(GestureDescription d) { ok.set(true); done.countDown(); }
+                @Override public void onCancelled(GestureDescription d) { done.countDown(); }
+            }, main);
+            if (!sent) return false;
+            done.await(ms + 3000, TimeUnit.MILLISECONDS);
+            return ok.get();
+        } finally {
+            setBannerPassThrough(false);
+        }
     }
 
     boolean setText(AccessibilityNodeInfo n, String text) {
@@ -393,15 +398,69 @@ public class Hands extends AccessibilityService {
 
     // ---------------------------------------------------------------- overlays
 
-    private WindowManager.LayoutParams overlayParams(int gravity, boolean touchable) {
+    private WindowManager.LayoutParams bannerLP;
+
+    private WindowManager.LayoutParams overlayParams(int width, int gravity, boolean touchable) {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                width, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | (touchable ? 0 : WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
                 PixelFormat.TRANSLUCENT);
         lp.gravity = gravity;
         return lp;
+    }
+
+    private int topBarInset() {
+        try {
+            WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets in = wm.getCurrentWindowMetrics().getWindowInsets()
+                        .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.displayCutout());
+                return Math.max(dp(24), in.top);
+            }
+            int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            if (id > 0) return Math.max(dp(24), getResources().getDimensionPixelSize(id));
+        } catch (Exception ignored) {}
+        return dp(28);
+    }
+
+    private int bottomBarInset() {
+        try {
+            WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets in = wm.getCurrentWindowMetrics().getWindowInsets()
+                        .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.navigationBars());
+                return in.bottom;
+            }
+            int id = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+            if (id > 0) return getResources().getDimensionPixelSize(id);
+        } catch (Exception ignored) {}
+        return dp(20);
+    }
+
+    /** Lets dispatched gestures pass straight through the top banner so OpenMuse never taps itself. */
+    private void setBannerPassThrough(final boolean pass) {
+        final CountDownLatch synced = new CountDownLatch(1);
+        main.post(new Runnable() {
+            @Override public void run() {
+                try {
+                    if (banner != null && bannerLP != null) {
+                        banner.setAlpha(pass ? 0.2f : 1f);
+                        bannerLP.flags = pass
+                                ? (bannerLP.flags | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+                                : (bannerLP.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+                        ((WindowManager) getSystemService(WINDOW_SERVICE)).updateViewLayout(banner, bannerLP);
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    synced.countDown();
+                }
+            }
+        });
+        if (pass) {
+            try { synced.await(150, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+        }
     }
 
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
@@ -423,51 +482,69 @@ public class Hands extends AccessibilityService {
         return g;
     }
 
-    /** A small banner at the top while the agent works, with a Stop button. */
+    /**
+     * A compact capsule at the top while the agent works, with a Stop button.
+     * Skipped when the Side-Button Assistant is already showing its own top pill
+     * or when an on-screen Allow/Deny prompt is open, so two overlays never collide.
+     */
     void showBanner(final String what) {
         main.post(new Runnable() {
             @Override public void run() {
                 main.removeCallbacks(hideBanner);
+                if (AssistSession.showing() || prompt != null) {
+                    if (banner != null) { removeView(banner); banner = null; bannerLP = null; }
+                    return;
+                }
                 WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                int screenW = getResources().getDisplayMetrics().widthPixels;
                 if (banner == null) {
                     LinearLayout row = new LinearLayout(Hands.this);
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.setPadding(dp(14), dp(8), dp(8), dp(8));
-                    row.setBackground(panel(Color.parseColor("#F015122a"), 22));
+                    row.setPadding(dp(14), dp(6), dp(6), dp(6));
+                    row.setBackground(panel(Color.parseColor("#F215122a"), 22));
                     TextView t = new TextView(Hands.this);
                     t.setTextColor(Color.parseColor("#ece9ff"));
                     t.setTextSize(13);
                     t.setSingleLine(true);
+                    t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    t.setMaxWidth(Math.max(dp(160), screenW - dp(120)));
+                    t.setPadding(0, 0, dp(10), 0);
                     t.setTag("text");
-                    row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+                    row.addView(t, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
                     Button stop = new Button(Hands.this);
                     stop.setText("Stop");
                     stop.setAllCaps(false);
+                    stop.setTextSize(12.5f);
                     stop.setTextColor(Color.parseColor("#ffffff"));
                     stop.setBackground(pill(Color.parseColor("#7c5cff")));
                     stop.setMinHeight(0);
                     stop.setMinimumHeight(0);
-                    stop.setPadding(dp(14), dp(6), dp(14), dp(6));
+                    stop.setMinWidth(0);
+                    stop.setMinimumWidth(0);
+                    stop.setPadding(dp(12), dp(5), dp(12), dp(5));
                     stop.setOnClickListener(new View.OnClickListener() {
                         @Override public void onClick(View v) {
                             PhoneTools.stopped = true;
                             MuseService.stopTask();
                             removeView(banner);
                             banner = null;
+                            bannerLP = null;
                             AppLog.i("phone control stopped by the user");
                         }
                     });
                     row.addView(stop);
-                    LinearLayout wrap = new LinearLayout(Hands.this);
-                    wrap.setPadding(dp(12), dp(36), dp(12), 0);
-                    wrap.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-                    banner = wrap;
-                    try { wm.addView(banner, overlayParams(Gravity.TOP, true)); } catch (Exception e) { banner = null; return; }
+                    banner = row;
+                    bannerLP = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, true);
+                    bannerLP.y = topBarInset() + dp(8);
+                    try { wm.addView(banner, bannerLP); } catch (Exception e) { banner = null; bannerLP = null; return; }
+                } else if (bannerLP != null) {
+                    bannerLP.y = topBarInset() + dp(8);
+                    try { wm.updateViewLayout(banner, bannerLP); } catch (Exception ignored) {}
                 }
                 TextView t = banner.findViewWithTag("text");
                 if (t != null) t.setText("OpenMuse · " + what);
-                main.postDelayed(hideBanner, 4000);
+                main.postDelayed(hideBanner, 3600);
             }
         });
     }
@@ -486,75 +563,86 @@ public class Hands extends AccessibilityService {
     int ask(final String title, final String detail, long timeoutMs) throws InterruptedException {
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicInteger answer = new AtomicInteger(0);
-        main.post(new Runnable() {
-            @Override public void run() {
+        Bubble.collapseForAction();
+        AssistSession.setPromptShowing(true);
+        try {
+            main.post(new Runnable() {
+                @Override public void run() {
+                    main.removeCallbacks(hideBanner);
+                    if (banner != null) { removeView(banner); banner = null; bannerLP = null; }
+                    removeView(prompt);
+                    LinearLayout box = new LinearLayout(Hands.this);
+                    box.setOrientation(LinearLayout.VERTICAL);
+                    box.setPadding(dp(16), dp(16), dp(16), dp(14));
+                    box.setBackground(panel(Color.parseColor("#F715122a"), 22));
+                    TextView h = new TextView(Hands.this);
+                    h.setText(title);
+                    h.setTextColor(Color.parseColor("#ece9ff"));
+                    h.setTextSize(16);
+                    h.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    box.addView(h);
+                    if (detail != null && !detail.isEmpty()) {
+                        TextView d = new TextView(Hands.this);
+                        d.setText(detail);
+                        d.setTextColor(Color.parseColor("#9a93c0"));
+                        d.setTextSize(13.5f);
+                        d.setPadding(0, dp(6), 0, 0);
+                        box.addView(d);
+                    }
+                    LinearLayout row = new LinearLayout(Hands.this);
+                    row.setPadding(0, dp(14), 0, 0);
+                    row.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                    String[] labels = {"Deny", "Allow 30m", "Allow"};
+                    final int[] values = {0, 2, 1};
+                    for (int i = 0; i < labels.length; i++) {
+                        Button b = new Button(Hands.this);
+                        b.setText(labels[i]);
+                        b.setAllCaps(false);
+                        b.setSingleLine(true);
+                        b.setTextSize(13.5f);
+                        boolean primary = values[i] == 1;
+                        b.setTextColor(Color.parseColor(primary ? "#ffffff" : "#ece9ff"));
+                        b.setBackground(pill(Color.parseColor(primary ? "#7c5cff" : "#1d1938")));
+                        b.setMinHeight(0);
+                        b.setMinimumHeight(0);
+                        b.setMinWidth(0);
+                        b.setMinimumWidth(0);
+                        b.setPadding(dp(primary ? 16 : 12), dp(9), dp(primary ? 16 : 12), dp(9));
+                        final int v = values[i];
+                        b.setOnClickListener(new View.OnClickListener() {
+                            @Override public void onClick(View view) {
+                                answer.set(v);
+                                removeView(prompt);
+                                prompt = null;
+                                done.countDown();
+                            }
+                        });
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        if (i > 0) lp.setMarginStart(dp(8));
+                        row.addView(b, lp);
+                    }
+                    box.addView(row);
+                    LinearLayout wrap = new LinearLayout(Hands.this);
+                    wrap.setPadding(dp(12), 0, dp(12), Math.max(dp(16), bottomBarInset() + dp(10)));
+                    wrap.addView(box, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                    prompt = wrap;
+                    try {
+                        ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(prompt, overlayParams(WindowManager.LayoutParams.MATCH_PARENT, Gravity.BOTTOM, true));
+                    } catch (Exception e) {
+                        AppLog.i("cannot show prompt: " + e);
+                        prompt = null;
+                        done.countDown();
+                    }
+                }
+            });
+            if (!done.await(timeoutMs, TimeUnit.MILLISECONDS)) {
                 removeView(prompt);
-                LinearLayout box = new LinearLayout(Hands.this);
-                box.setOrientation(LinearLayout.VERTICAL);
-                box.setPadding(dp(18), dp(16), dp(18), dp(14));
-                box.setBackground(panel(Color.parseColor("#F515122a"), 20));
-                TextView h = new TextView(Hands.this);
-                h.setText(title);
-                h.setTextColor(Color.parseColor("#ece9ff"));
-                h.setTextSize(16);
-                h.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                box.addView(h);
-                if (detail != null && !detail.isEmpty()) {
-                    TextView d = new TextView(Hands.this);
-                    d.setText(detail);
-                    d.setTextColor(Color.parseColor("#9a93c0"));
-                    d.setTextSize(13.5f);
-                    d.setPadding(0, dp(6), 0, 0);
-                    box.addView(d);
-                }
-                LinearLayout row = new LinearLayout(Hands.this);
-                row.setPadding(0, dp(14), 0, 0);
-                row.setGravity(Gravity.END);
-                String[] labels = {"Deny", "Allow all (30 min)", "Allow"};
-                final int[] values = {0, 2, 1};
-                for (int i = 0; i < labels.length; i++) {
-                    Button b = new Button(Hands.this);
-                    b.setText(labels[i]);
-                    b.setAllCaps(false);
-                    b.setTextSize(14);
-                    boolean primary = values[i] == 1;
-                    b.setTextColor(Color.parseColor(primary ? "#ffffff" : "#ece9ff"));
-                    b.setBackground(pill(Color.parseColor(primary ? "#7c5cff" : "#1d1938")));
-                    b.setMinHeight(0);
-                    b.setMinimumHeight(0);
-                    b.setPadding(dp(14), dp(8), dp(14), dp(8));
-                    final int v = values[i];
-                    b.setOnClickListener(new View.OnClickListener() {
-                        @Override public void onClick(View view) {
-                            answer.set(v);
-                            removeView(prompt);
-                            prompt = null;
-                            done.countDown();
-                        }
-                    });
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                    lp.setMarginStart(dp(8));
-                    row.addView(b, lp);
-                }
-                box.addView(row);
-                LinearLayout wrap = new LinearLayout(Hands.this);
-                wrap.setPadding(dp(12), 0, dp(12), dp(28));
-                wrap.addView(box, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-                prompt = wrap;
-                try {
-                    ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(prompt, overlayParams(Gravity.BOTTOM, true));
-                } catch (Exception e) {
-                    AppLog.i("cannot show prompt: " + e);
-                    prompt = null;
-                    done.countDown();
-                }
+                prompt = null;
+                return 0;
             }
-        });
-        if (!done.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-            removeView(prompt);
-            prompt = null;
-            return 0;
+            return answer.get();
+        } finally {
+            AssistSession.setPromptShowing(false);
         }
-        return answer.get();
     }
 }

@@ -48,22 +48,19 @@ public class MainActivity extends Activity implements Host {
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0d0b1a"));
-        // Android 15 draws apps edge to edge: pad the page by the system bars
-        // and the keyboard so nothing hides behind them.
-        root.setOnApplyWindowInsetsListener((v, in) -> {
-            int top, bottom, left, right;
-            if (Build.VERSION.SDK_INT >= 30) {
+        // Android 11–15 draw edge to edge: pad by system bars + IME and notify JS when the keyboard opens.
+        // On Android 8–10, windowSoftInputMode="adjustResize" already resizes the window, so avoid double-padding.
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener((v, in) -> {
                 android.graphics.Insets bars = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 android.graphics.Insets ime = in.getInsets(WindowInsets.Type.ime());
-                top = bars.top; left = bars.left; right = bars.right;
-                bottom = Math.max(bars.bottom, ime.bottom);
-            } else {
-                top = in.getSystemWindowInsetTop(); bottom = in.getSystemWindowInsetBottom();
-                left = in.getSystemWindowInsetLeft(); right = in.getSystemWindowInsetRight();
-            }
-            v.setPadding(left, top, right, bottom);
-            return WindowInsets.CONSUMED;
-        });
+                int bottom = Math.max(bars.bottom, ime.bottom);
+                v.setPadding(bars.left, bars.top, bars.right, bottom);
+                final boolean kb = ime.bottom > bars.bottom + 40;
+                if (web != null) web.evaluateJavascript("window.__museIme&&window.__museIme(" + kb + ")", null);
+                return WindowInsets.CONSUMED;
+            });
+        }
         web = WebHost.create(this, false);
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(ConsoleMessage m) {

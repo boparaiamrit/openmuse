@@ -264,10 +264,21 @@ function TypeBox() {
     A.typing = false;
     ask(t, false);
   };
+  const onKey = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) return;
+      const t = text.trim();
+      if (!t) return;
+      A.typing = false;
+      ask(t, false);
+    }
+  };
   return html`<form class="as-type" onSubmit=${submit}>
     <button type="button" class="as-side" onClick=${() => { A.typing = false; listen(); }} aria-label="Talk instead"><${Icon} name="mic" /></button>
-    <input ref=${ref} value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Ask OpenMuse…" enterkeyhint="send" aria-label="Message" />
-    <button class="as-send" disabled=${!text.trim()} aria-label="Send"><${Icon} name="arrowUp" stroke=${2.6} /></button>
+    <label for="as-msg" class="sr-only">Ask OpenMuse</label>
+    <input id="as-msg" ref=${ref} value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${onKey} placeholder="Ask OpenMuse…" enterkeyhint="send" />
+    <button type="submit" class="as-send" disabled=${!text.trim()} aria-label="Send"><${Icon} name="arrowUp" stroke=${2.6} /></button>
   </form>`;
 }
 
@@ -277,7 +288,7 @@ function Card() {
   const placeholder = p === 'listening' && !A.partial ? (A.followup ? 'Anything else?' : 'Listening…') : '';
   const status = p === 'thinking' ? A.step || 'Thinking…' : p === 'idle' && !A.typing && !A.answer ? 'Tap Mo to talk' : p === 'error' ? A.error : '';
   const showAnswer = A.answer && (p === 'speaking' || p === 'answer' || p === 'idle' || (p === 'listening' && A.followup) || (p === 'thinking' && A.live));
-  return html`<div class="as-card" onPointerDown=${cancelClose}>
+  return html`<div class=${'as-card' + (A.typing ? ' is-typing' : '')} onPointerDown=${cancelClose}>
     <div class="as-top">
       <span class="as-brand"><${Icon} name="spark" size=${14} /> OpenMuse</span>
       <span class="as-grow" />
