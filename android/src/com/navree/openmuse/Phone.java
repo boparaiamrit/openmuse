@@ -1,0 +1,88 @@
+package com.navree.openmuse;
+
+import android.app.KeyguardManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.os.BatteryManager;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.text.TextUtils;
+
+import com.navree.openmuse.core.Agent;
+
+import org.json.JSONObject;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Entry point for phone tools: steps our overlays aside, then runs the tool. */
+final class Phone implements Agent.Phone {
+    // tools that only look or listen: the bubble and assistant can stay where they are
+    private static final Set<String> LOOK = new HashSet<>(Arrays.asList(
+            "status", "read_screen", "wait_for", "list_apps", "notifications", "clipboard", "log", "media", "unlock"));
+
+    private final Context ctx;
+
+    Phone(Context ctx) { this.ctx = ctx.getApplicationContext(); }
+
+    /** The agent's tool names → PhoneTools' names. */
+    @Override public JSONObject call(String tool, JSONObject args) {
+        String t = tool.equals("phone_status") ? "status" : tool.equals("back_to_openmuse") ? "back_to_app" : tool;
+        try {
+            return call(ctx, new JSONObject().put("tool", t).put("args", args));
+        } catch (Exception e) {
+            try { return new JSONObject().put("ok", false).put("error", String.valueOf(e.getMessage())); } catch (Exception x) { return new JSONObject(); }
+        }
+    }
+
+    /** A short line about the phone for the start of each task. */
+    @Override public String context() {
+        StringBuilder sb = new StringBuilder();
+        Hands h = Hands.get();
+        if (h == null) sb.append("phone control is OFF (tools that read or touch the screen will fail; ask the user to turn it on in OpenMuse → Setup)");
+        else sb.append("app in front: ").append(PhoneTools.appLabel(ctx, h.foregroundPackage));
+        KeyguardManager km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
+        if (km != null) sb.append("; locked: ").append(km.isKeyguardLocked() ? "yes" : "no");
+        PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) sb.append("; screen off");
+        try {
+            BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
+            sb.append("; battery ").append(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)).append('%');
+        } catch (Exception ignored) {}
+        if (AssistSession.showing()) sb.append("; the user is talking to you through the side-button assistant");
+        return sb.toString();
+    }
+
+    static JSONObject call(Context c, JSONObject req) {
+        if (!LOOK.contains(req.optString("tool"))) {
+            Bubble.collapseForAction();
+            AssistSession.collapseForAction();
+        }
+        return PhoneTools.call(c, req);
+    }
+
+    /** Whether the user switched OpenMuse phone control on in Accessibility settings. */
+    static boolean enabledInSettings(Context c) {
+        String list = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (TextUtils.isEmpty(list)) return false;
+        ComponentName me = new ComponentName(c, Hands.class);
+        for (String s : list.split(":")) {
+            if (me.equals(ComponentName.unflattenFromString(s))) return true;
+        }
+        return false;
+    }
+
+    /** {on, enabledInSettings, policy, stopped, log} for the Setup screen. */
+    static JSONObject state(Context c) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("on", Hands.get() != null);
+            o.put("enabledInSettings", enabledInSettings(c));
+            o.put("policy", PhoneTools.policy(c));
+            o.put("stopped", PhoneTools.stopped);
+            o.put("log", PhoneTools.log());
+        } catch (Exception ignored) {}
+        return o;
+    }
+}

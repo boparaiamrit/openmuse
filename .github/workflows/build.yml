@@ -1,0 +1,51 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: android-actions/setup-android@v3
+        with: { packages: 'build-tools;35.0.0 platforms;android-35' }
+
+      - name: Agent core tests (offline, fake Meta API)
+        run: |
+          mkdir -p build/test-core
+          javac -nowarn -encoding UTF-8 -d build/test-core -cp tools/lib/json.jar android/src/com/navree/openmuse/core/*.java tools/agent-cli/AgentTest.java
+          java -cp build/test-core:tools/lib/json.jar AgentTest
+
+      - name: Signing key (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          mkdir -p keys
+          echo "$KEYSTORE_B64" | base64 -d > keys/openmuse.keystore
+          printf '%s' "$KEYSTORE_PASS" > keys/openmuse.keystore.pass
+
+      - name: Build APK (never with a key)
+        run: chmod +x build.sh && NO_KEY=1 ./build.sh
+
+      - uses: actions/upload-artifact@v4
+        with: { name: openmuse-apk, path: build/openmuse.apk }
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/openmuse.apk
+          generate_release_notes: true

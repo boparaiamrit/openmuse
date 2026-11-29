@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OpenMuse as the phone's digital assistant (side button, assistant gesture). -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.navree.openmuse.AssistSessionService"
+    android:recognitionService="com.navree.openmuse.SpeechService"
+    android:settingsActivity="com.navree.openmuse.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true"
+    android:supportsLocalInteraction="false" />

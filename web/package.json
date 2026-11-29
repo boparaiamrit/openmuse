@@ -1,0 +1,20 @@
+{
+  "name": "openmuse-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenMuse's touch-first UI (Preact + htm), bundled by esbuild into android/assets/web.",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve"
+  },
+  "dependencies": {
+    "@rive-app/canvas": "^2.55.1",
+    "dompurify": "^3.5.0",
+    "esbuild": "^0.28.2",
+    "htm": "^3.1.1",
+    "lucide": "^1.83.0",
+    "marked": "^18.3.0",
+    "preact": "^11.2.0"
+  }
+}
