@@ -9,8 +9,8 @@ import android.provider.Settings;
 import android.text.TextUtils;
 
 import com.navree.openmuse.core.Agent;
+import com.navree.openmuse.core.AudioUtil;
 import com.navree.openmuse.core.J;
-import com.navree.openmuse.core.SarvamClient;
 
 import org.json.JSONObject;
 
@@ -47,13 +47,10 @@ final class Phone implements Agent.Phone {
         String style = a.optString("style", "code-mixed").trim();
         if (text.isEmpty()) return J.o("ok", false, "error", "Missing text to translate.");
 
-        SarvamLocalGpu gpu = SarvamLocalGpu.get(c);
-        SarvamClient sc = Prefs.sarvamClient(c);
-
-        // 1. On-Device Mobile GPU Sarvam-Translate inference when local GPU model is downloaded & preferred (or cloud key unset)
-        if (gpu.isReady() && (Prefs.preferLocalGpuTranslate(c) || (!sc.hasKey() && !sc.hasOpenWeights()))) {
+        LocalGpuEngine gpu = LocalGpuEngine.get(c);
+        if (gpu.isReady() && Prefs.preferLocalGpuTranslate(c)) {
             try {
-                SarvamClient.TranslateResult r = gpu.translate(text, src, tgt, style);
+                LocalGpuEngine.TranslateResult r = gpu.translate(text, src, tgt, style);
                 return J.o("ok", true, "translated", r.text, "target_language", r.targetLanguageCode,
                         "source_language", r.sourceLanguageCode, "model", r.model, "onDeviceGpu", true);
             } catch (Exception gpuErr) {
@@ -61,27 +58,9 @@ final class Phone implements Agent.Phone {
             }
         }
 
-        // 2. Cloud Sarvam-Translate / Mayura API or self-hosted sarvamai/sarvam-translate endpoint
-        if (sc.hasKey() || sc.hasOpenWeights()) {
-            try {
-                SarvamClient.TranslateResult r = sc.translate(text, src, tgt, style);
-                return J.o("ok", true, "translated", r.text, "target_language", r.targetLanguageCode,
-                        "source_language", r.sourceLanguageCode, "model", r.model);
-            } catch (Exception e) {
-                AppLog.i("translate_text cloud err: " + e.getMessage());
-                if (gpu.isReady()) {
-                    try {
-                        SarvamClient.TranslateResult r = gpu.translate(text, src, tgt, style);
-                        return J.o("ok", true, "translated", r.text, "target_language", r.targetLanguageCode,
-                                "source_language", r.sourceLanguageCode, "model", r.model, "onDeviceGpu", true);
-                    } catch (Exception ignored) {}
-                }
-            }
-        }
-
-        String langName = SarvamClient.languageName(tgt);
-        return J.o("ok", true, "fallback", true, "target_language", SarvamClient.normalizeLanguage(tgt, "hi-IN"),
-                "note", "Local Sarvam GPU model or Sarvam API key is not downloaded/configured yet — translate directly into natural, everyday " + langName + " (" + style + ") yourself.");
+        String langName = AudioUtil.languageName(tgt);
+        return J.o("ok", true, "fallback", true, "target_language", AudioUtil.normalizeLanguage(tgt, "hi-IN"),
+                "note", "No on-device GPU model is downloaded yet — translate directly into natural, everyday " + langName + " (" + style + ") yourself.");
     }
 
     /** A short line about the phone for the start of each task. */

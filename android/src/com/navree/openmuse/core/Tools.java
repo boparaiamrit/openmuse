@@ -80,7 +80,7 @@ public final class Tools {
         add(a, "unlock", "Ask the user to unlock the phone: Android shows its own fingerprint, face or PIN prompt. Use when phone_status says locked and the task needs other apps.", null);
         add(a, "back_to_openmuse", "Bring the OpenMuse app back to the front. Only at the end of a task the user started inside the OpenMuse app (not from the bubble or the side button) when they will want to read the answer there.", null);
         add(a, "phone_status", "Phone status: phone control on/off, locked, screen on, battery, device, app in front.", null);
-        add(a, "translate_text", "Translate text naturally across all 22 Indian languages and English using Sarvam Translate (sarvamai/sarvam-translate & Mayura). Use this when translating WhatsApp messages, screen text, notifications or drafts so the result sounds authentically Indian rather than stiff literal translation.",
+        add(a, "translate_text", "Translate text naturally across all 22 Indian languages and English using the on-device Mobile GPU LLM (Gemma 4 / Qwen) when downloaded, or direct colloquial Indian phrasing. Use this when translating WhatsApp messages, screen text, notifications or drafts so the result sounds authentically Indian rather than stiff literal translation.",
                 props("text", str("Text to translate"),
                         "target_language", str("Target language name or BCP-47 code (e.g. hi-IN, pa-IN, ta-IN, te-IN, bn-IN, mr-IN, gu-IN, kn-IN, ml-IN, od-IN, ur-IN, as-IN, en-IN, or Hindi, Punjabi, Tamil, English)"),
                         "source_language", str("Optional source language code or 'auto' (default 'auto')"),
@@ -227,7 +227,7 @@ public final class Tools {
             case "unlock": return "Ask to unlock";
             case "back_to_openmuse": return "Back to OpenMuse";
             case "phone_status": return "Check the phone";
-            case "translate_text": return "Translate to " + SarvamClient.languageName(a.optString("target_language", "Indian language"));
+            case "translate_text": return "Translate to " + AudioUtil.languageName(a.optString("target_language", "Indian language"));
         }
         return name;
     }
@@ -252,7 +252,7 @@ public final class Tools {
                 .append("- Mirror the user's exact language, script and code-mixing naturally. If they speak Hinglish (\"Mom ko WhatsApp pe bolo main 10 min mein pahunch raha hoon\"), answer in natural conversational Hinglish — never stiff textbook translations and never hollow filler like \"Certainly! I would be happy to assist you\".\n")
                 .append("- If they speak Indian English, Hindi, Punjabi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Odia or any other Indian language, reply naturally in that same language and everyday spoken rhythm.\n")
                 .append("- Understand Indian daily life natively: ₹ / rupees / lakhs / crores, IST timings, WhatsApp, UPI apps (GPay, PhonePe, Paytm, BHIM — always respecting the confirmation rules below), Swiggy, Zomato, Blinkit, Zepto, Flipkart, Amazon, Ola, Uber, Rapido, Namma Yatri, IRCTC, Jio and Airtel.\n")
-                .append("- When the user asks to translate screen text, chats or drafts across Indian languages or English, call translate_text (powered by Sarvam Translate) with style=\"code-mixed\" or \"colloquial\" for chats and \"formal\" for official messages so the phrasing feels effortless and human.\n\n")
+                .append("- When the user asks to translate screen text, chats or drafts across Indian languages or English, call translate_text with style=\"code-mixed\" or \"colloquial\" for chats and \"formal\" for official messages so the phrasing feels effortless and human.\n\n")
                 .append("How to work:\n")
                 .append("- Work like a careful person holding the phone: read_screen first, act on element ids from the latest screen, and check the screen returned after each action before the next step.\n")
                 .append("- Prefer direct tools (set_alarm, set_timer, play_music, open_app, compose_message, translate_text, start_intent deep links) over tapping through menus.\n")

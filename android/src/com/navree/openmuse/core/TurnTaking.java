@@ -268,11 +268,11 @@ public final class TurnTaking {
     }
 
     /**
-     * Detects the best Sarvam / Android TTS BCP-47 locale for a given text:
+     * Detects the best BCP-47 locale for a given text:
      * Indic Unicode script first, then Roman Hinglish lexical detection, then fallback (default "en-IN").
      */
     public static String detectLanguageHint(String text, String fallbackBcp47) {
-        String fb = SarvamClient.normalizeLanguage(fallbackBcp47, "en-IN");
+        String fb = AudioUtil.normalizeLanguage(fallbackBcp47, "en-IN");
         if ("unknown".equals(fb) || "auto".equals(fb) || fb.isEmpty()) fb = "en-IN";
         if (text == null || text.trim().isEmpty()) return fb;
 

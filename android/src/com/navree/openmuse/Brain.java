@@ -149,21 +149,27 @@ final class Brain implements Agent.Listener {
 
     // ------------------------------------------------------------- models
 
-    /** Checks the key and finds the current Spark/Wonder ids; answers with a "models" event. */
+    /** Checks the key and finds the current Spark/Wonder/Voice ids; answers with a "models" event. */
     void testKey() {
         new Thread(() -> {
             JSONObject ev = J.o("type", "models");
             try {
-                MetaClient m = new MetaClient(Prefs.prefs(ctx).getString("baseUrl", MetaClient.DEFAULT_BASE), Prefs.apiKey(ctx));
+                MetaClient m = new MetaClient(Prefs.baseUrl(ctx), Prefs.apiKey(ctx));
                 List<String> ids = m.listModels();
-                String spark = Agent.pickModel(ids, "spark"), wonder = Agent.pickModel(ids, "wonder");
-                Prefs.saveModelIds(ctx, spark, wonder);
+                String spark = Agent.pickModel(ids, "spark");
+                String wonder = Agent.pickModel(ids, "wonder");
+                String voice = Agent.pickModel(ids, "voice");
+                Prefs.saveModelIds(ctx, spark, wonder, voice);
+                Voice.resetMuseAsrFlag();
                 J.put(ev, "ok", true);
                 J.put(ev, "models", new org.json.JSONArray(ids));
                 J.put(ev, "spark", spark == null ? "" : spark);
                 J.put(ev, "wonder", wonder == null ? "" : wonder);
-                J.put(ev, "message", "Connected. " + (spark != null ? "Spark: " + spark + ". " : "No Muse Spark model found. ")
-                        + (wonder != null ? "Wonder: " + wonder + "." : "No Muse Wonder model found for this key."));
+                J.put(ev, "voice", voice == null ? "" : voice);
+                J.put(ev, "message", "Connected. "
+                        + (spark != null ? "Spark: " + spark + ". " : "No Muse Spark model found. ")
+                        + (wonder != null ? "Wonder: " + wonder + "." : "No Muse Wonder model found.")
+                        + (voice != null ? " Voice: " + voice + "." : ""));
             } catch (MetaClient.ApiException e) {
                 J.put(ev, "ok", false);
                 J.put(ev, "code", e.code);
@@ -176,16 +182,5 @@ final class Brain implements Agent.Listener {
             broadcast(ev);
             broadcast(J.o("type", "settings"));
         }, "openmuse-models").start();
-    }
-
-    /** Verifies Sarvam AI / sarvam-translate credentials and broadcasts a "sarvam" event. */
-    void testSarvamKey() {
-        new Thread(() -> {
-            JSONObject res = Prefs.sarvamClient(ctx).verify();
-            J.put(res, "type", "sarvam");
-            AppLog.i("sarvam: " + res.optString("message"));
-            broadcast(res);
-            broadcast(J.o("type", "settings"));
-        }, "openmuse-sarvam").start();
     }
 }

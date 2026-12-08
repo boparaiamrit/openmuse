@@ -1,11 +1,11 @@
-// Voice input (Sarvam Saaras v4 or Android Platform Speech), semantic
-// turn-taking & pause holding, natural Indian speech output (Sarvam Bulbul v3
-// or Indian-locale TTS), and live acoustic barge-in ("stop for me").
+// Voice input (Meta Muse Voice Transcribe muse-voice-transcribe-1.0 or Android
+// Platform Speech), semantic turn-taking & pause holding, offline studio neural
+// speech output (Kokoro-82M / Piper via sherpa-onnx), and hardware-AEC barge-in.
 import { bridge, toast, saveSettings, store } from './core.js';
 import { analyzeTurn } from './turntaking.js';
 
 export const V = {
-  engine: localStorage.getItem('muse.voiceEngine') || 'auto', // auto | sarvam | phone | device
+  engine: localStorage.getItem('muse.voiceEngine') || 'auto', // auto | muse | local-gpu | phone | device
   lang: localStorage.getItem('muse.voiceLang') || '',
   speakReplies: localStorage.getItem('muse.voiceSpeak') !== '0',
   listening: false,
@@ -325,7 +325,7 @@ export function cancelListening() {
   V.listening = false; V.holding = ''; V.level = 0; changed();
 }
 
-// Markdown → natural spoken prose for Sarvam Bulbul v3 / Indian TTS.
+// Markdown → natural spoken prose for Kokoro-82M / Piper Studio Neural TTS.
 export function speakable(md) {
   let t = (md || '')
     .replace(/```[\s\S]*?```/g, ' ')

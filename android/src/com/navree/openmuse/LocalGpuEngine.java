@@ -8,9 +8,9 @@ import com.google.mediapipe.tasks.genai.llminference.AudioModelOptions;
 import com.google.mediapipe.tasks.genai.llminference.GraphOptions;
 import com.google.mediapipe.tasks.genai.llminference.LlmInference;
 import com.google.mediapipe.tasks.genai.llminference.LlmInferenceSession;
+import com.navree.openmuse.core.AudioUtil;
 import com.navree.openmuse.core.J;
 import com.navree.openmuse.core.MetaClient;
-import com.navree.openmuse.core.SarvamClient;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -28,16 +28,28 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * On-Device Mobile GPU Inference Engine for Sarvam Indian Translation & Voice
- * (OpenMuse keeps Meta's Muse Spark / Muse Wonder API as its primary agent brain,
- * while executing local 22-language Indian translation & multimodal voice tasks
- * directly on the phone's Adreno / Mali GPU via MediaPipe GenAI Backend.GPU).
+ * On-Device Mobile GPU LLM Inference Engine (MediaPipe GenAI Backend.GPU — OpenCL / GLES Compute).
  *
- * Uses the official sarvamai/sarvam-translate Gemma-3 prompt convention:
- *   "Translate the following sentence into <TargetLanguage>."
- * plus Hinglish code-mixed and natural spoken Indic modes.
+ * OpenMuse keeps Meta's Model API (Muse Spark, Muse Wonder & Muse Voice Transcribe)
+ * as its primary phone-control brain while letting users run 4B / 2B / 1.5B / 0.5B
+ * open-weight models (Google Gemma 4 E4B & E2B, Alibaba Qwen 2.5, or custom Qwen 3.5-4B .task)
+ * directly on the phone's Adreno / Mali / Immortalis GPU for $0 offline translation & local tasks.
  */
-final class SarvamLocalGpu {
+final class LocalGpuEngine {
+
+    static final class TranslateResult {
+        final String text;
+        final String sourceLanguageCode;
+        final String targetLanguageCode;
+        final String model;
+
+        TranslateResult(String text, String src, String tgt, String model) {
+            this.text = text == null ? "" : text.trim();
+            this.sourceLanguageCode = src == null ? "" : src;
+            this.targetLanguageCode = tgt == null ? "" : tgt;
+            this.model = model == null ? "" : model;
+        }
+    }
 
     static final class Spec {
         final String id;
@@ -61,31 +73,32 @@ final class SarvamLocalGpu {
         }
     }
 
+    /** Verified public (gated=false) .task bundles compatible directly with MediaPipe LlmInference.Backend.GPU. */
     static final List<Spec> CATALOG = Collections.unmodifiableList(Arrays.asList(
             new Spec(
-                    "gemma3-1b-indic-gpu",
-                    "Gemma-3 1B Indic Translate (INT4 · GPU)",
-                    "Same Gemma-3 256k Indic vocab as sarvamai/sarvam-translate · 22 Indian languages + Hinglish",
-                    "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/Gemma3-1B-IT_multi-prefill-seq_q4_ekv2048.task",
-                    "Gemma3-1B-IT_q4_gpu.task",
-                    529,
-                    true,
-                    false
-            ),
-            new Spec(
-                    "indic-fast-0.5b-gpu",
-                    "Fast Multilingual Translate 0.5B (Q8 · GPU)",
-                    "Public instant download (no HF token) · ultra-low latency mobile GPU translation",
-                    "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
-                    "Multilingual-0.5B_q8_gpu.task",
-                    520,
+                    "gemma4-e4b-gpu",
+                    "Google Gemma 4 E4B (4B · INT4 Mobile GPU)",
+                    "Public Apache-2.0 4B flagship (no HF token) · strongest on-device reasoning, Hindi, Hinglish & English (8 GB+ RAM)",
+                    "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-web.task",
+                    "gemma-4-E4B-it-gpu.task",
+                    2827,
                     false,
                     false
             ),
             new Spec(
-                    "indic-pro-1.5b-gpu",
-                    "Pro Indic & Code-Mix Translate 1.5B (Q8 · GPU)",
-                    "Public download (no HF token) · richer Hinglish, Hindi, Punjabi, Tamil & regional idioms",
+                    "gemma4-e2b-gpu",
+                    "Google Gemma 4 E2B (2B · INT4 Mobile GPU)",
+                    "Public Apache-2.0 2B model (no HF token) · balanced speed & quality on Adreno / Mali GPUs",
+                    "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-web.task",
+                    "gemma-4-E2B-it-gpu.task",
+                    1911,
+                    false,
+                    false
+            ),
+            new Spec(
+                    "qwen2.5-1.5b-gpu",
+                    "Alibaba Qwen 2.5 1.5B Instruct (Q8 · GPU)",
+                    "Public Qwen multilingual GPU bundle (no HF token) · crisp local translation & code-mixing",
                     "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
                     "Multilingual-1.5B_q8_gpu.task",
                     1524,
@@ -93,21 +106,31 @@ final class SarvamLocalGpu {
                     false
             ),
             new Spec(
-                    "custom-sarvam-task",
-                    "Custom sarvam-translate / Gemma-3n Audio (.task)",
-                    "Load a converted sarvamai/sarvam-translate.task or multimodal Gemma-3n Audio+Translate .task URL",
+                    "qwen2.5-0.5b-gpu",
+                    "Alibaba Qwen 2.5 0.5B Fast (Q8 · GPU)",
+                    "Public 520 MB instant GPU model · ultra-low latency on any 64-bit phone",
+                    "https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/resolve/main/Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+                    "Multilingual-0.5B_q8_gpu.task",
+                    520,
+                    false,
+                    false
+            ),
+            new Spec(
+                    "custom-gpu-task",
+                    "Custom 4B / Multimodal GPU Bundle (.task)",
+                    "Load any MediaPipe .task URL (e.g. converted Qwen3.5-4B / Qwen3-4B or multimodal Audio .task)",
                     "",
-                    "custom_sarvam_gpu.task",
+                    "custom_local_gpu.task",
                     0,
                     false,
                     true
             )
     ));
 
-    private static SarvamLocalGpu instance;
+    private static LocalGpuEngine instance;
 
-    static synchronized SarvamLocalGpu get(Context c) {
-        if (instance == null) instance = new SarvamLocalGpu(c.getApplicationContext());
+    static synchronized LocalGpuEngine get(Context c) {
+        if (instance == null) instance = new LocalGpuEngine(c.getApplicationContext());
         return instance;
     }
 
@@ -131,10 +154,15 @@ final class SarvamLocalGpu {
     private volatile boolean cancelDownload;
     private volatile HttpURLConnection activeConn;
 
-    private SarvamLocalGpu(Context ctx) {
+    private LocalGpuEngine(Context ctx) {
         this.ctx = ctx;
-        this.dir = new File(ctx.getFilesDir(), "sarvam-gpu");
-        if (!this.dir.exists()) this.dir.mkdirs();
+        this.dir = new File(ctx.getFilesDir(), "local-gpu");
+        if (!this.dir.exists()) {
+            // Seamlessly adopt any previously downloaded .task files from v0.3.0
+            File legacy = new File(ctx.getFilesDir(), "sarvam-gpu");
+            if (legacy.isDirectory()) legacy.renameTo(this.dir);
+            if (!this.dir.exists()) this.dir.mkdirs();
+        }
     }
 
     static boolean isArm64Device() {
@@ -154,7 +182,6 @@ final class SarvamLocalGpu {
         return new File(dir, s.filename);
     }
 
-    /** True when the active local GPU model file is downloaded on disk and ready for GPU inference. */
     boolean isReady() {
         Spec active = activeSpec();
         return active != null && isDownloaded(active);
@@ -163,11 +190,6 @@ final class SarvamLocalGpu {
     boolean isAudioCapableReady() {
         Spec active = activeSpec();
         return active != null && active.audioCapable && isDownloaded(active);
-    }
-
-    String activeModelId() {
-        Spec s = activeSpec();
-        return s != null ? s.id : "";
     }
 
     private boolean isDownloaded(Spec s) {
@@ -187,7 +209,6 @@ final class SarvamLocalGpu {
         return null;
     }
 
-    /** Full JSON snapshot for Setup → On-Device Sarvam GPU Translation & Voice. */
     JSONObject stateJson() {
         JSONArray models = new JSONArray();
         Spec active = activeSpec();
@@ -231,6 +252,7 @@ final class SarvamLocalGpu {
                 "lastError", lastError,
                 "freeStorageMb", freeMb,
                 "deviceRamMb", ramMb,
+                "qwen4Note", "Alibaba Qwen 4 currently ships Qwen4-35B-A3B (35B MoE, server scale) & Qwen4-Max API — no dense Qwen4-4B exists yet. For 4B mobile GPU inference, Gemma 4 E4B (2.8 GB .task above) and Qwen 3.5-4B / Qwen 3-4B are the top verified 4B checkpoints.",
                 "models", models
         );
     }
@@ -264,7 +286,7 @@ final class SarvamLocalGpu {
         final Spec spec = findSpec(id);
         if (spec == null) return "Unknown GPU model ID.";
         final String url;
-        if ("custom-sarvam-task".equals(spec.id)) {
+        if ("custom-gpu-task".equals(spec.id)) {
             String u = customUrl == null || customUrl.trim().isEmpty() ? Prefs.customLocalGpuUrl(ctx) : customUrl.trim();
             String err = MetaClient.validateBase(u);
             if (u.isEmpty() || err != null) return "Enter a valid https:// URL to a .task bundle first.";
@@ -274,7 +296,7 @@ final class SarvamLocalGpu {
             url = spec.url;
         }
         if (spec.gated && !Prefs.hasHfToken(ctx)) {
-            return "Gemma-3 on Hugging Face requires accepting its license and adding a free Hugging Face read token (hf_…) below — or pick one of the public models.";
+            return "This model requires a free Hugging Face read token (hf_…) below — or pick one of the public Gemma 4 / Qwen models.";
         }
 
         downloadingId = spec.id;
@@ -309,7 +331,7 @@ final class SarvamLocalGpu {
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(45000);
-                c.setRequestProperty("User-Agent", "OpenMuse/0.3");
+                c.setRequestProperty("User-Agent", "OpenMuse/0.4");
                 String hf = Prefs.hfToken(ctx);
                 if (!hf.isEmpty() && curUrl.contains("huggingface.co")) {
                     c.setRequestProperty("Authorization", "Bearer " + hf);
@@ -323,14 +345,14 @@ final class SarvamLocalGpu {
                     curUrl = new URL(new URL(curUrl), loc).toString();
                     continue;
                 }
-                if (code == 416) { // Range already complete or stale -> restart cleanly
+                if (code == 416) {
                     part.delete();
                     existing = 0;
                     c.disconnect();
                     continue;
                 }
                 if (code == 401 || code == 403) {
-                    throw new IOException("Hugging Face returned HTTP " + code + ". Accept the model license on huggingface.co and check your HF token.");
+                    throw new IOException("Hugging Face returned HTTP " + code + ". Check the URL or add an HF read token.");
                 }
                 if (code >= 400) throw new IOException("Download failed (HTTP " + code + ")");
 
@@ -429,7 +451,6 @@ final class SarvamLocalGpu {
         if (!f.isFile()) throw new IOException("Model file missing: " + f.getName());
 
         long t0 = System.currentTimeMillis();
-        // 1. Always initialize with Mobile Hardware GPU Backend (OpenCL / GLES Compute)
         try {
             LlmInference.LlmInferenceOptions.Builder b = LlmInference.LlmInferenceOptions.builder()
                     .setModelPath(f.getAbsolutePath())
@@ -445,7 +466,7 @@ final class SarvamLocalGpu {
             AppLog.i("local-gpu: loaded " + spec.id + " on Backend.GPU in " + (System.currentTimeMillis() - t0) + "ms");
             return;
         } catch (Throwable gpuErr) {
-            AppLog.i("local-gpu: GPU init note (" + gpuErr.getMessage() + "), retrying without audio/CPU fallback");
+            AppLog.i("local-gpu: GPU init note (" + gpuErr.getMessage() + "), retrying CPU XNNPACK fallback");
             if (wantAudio && spec.audioCapable) throw new IOException("This .task file does not contain an audio encoder: " + gpuErr.getMessage());
             try {
                 LlmInference.LlmInferenceOptions opts = LlmInference.LlmInferenceOptions.builder()
@@ -473,17 +494,13 @@ final class SarvamLocalGpu {
         loadedAudioSupport = false;
     }
 
-    // ------------------------- Sarvam-Translate On-Device GPU Execution
+    // ----------------------------------------- Local GPU Translation & Audio
 
-    /**
-     * Executes 22-language Indian & Hinglish translation directly on the phone's GPU
-     * using the sarvamai/sarvam-translate Gemma-3 instruction format.
-     */
-    SarvamClient.TranslateResult translate(String text, String sourceLang, String targetLang, String style) throws IOException {
+    TranslateResult translate(String text, String sourceLang, String targetLang, String style) throws IOException {
         String input = text == null ? "" : text.trim();
-        if (input.isEmpty()) return new SarvamClient.TranslateResult("", sourceLang, targetLang, "local-gpu");
-        String tgtCode = SarvamClient.normalizeLanguage(targetLang, "hi-IN");
-        String tgtName = SarvamClient.languageName(tgtCode);
+        if (input.isEmpty()) return new TranslateResult("", sourceLang, targetLang, "local-gpu");
+        String tgtCode = AudioUtil.normalizeLanguage(targetLang, "hi-IN");
+        String tgtName = AudioUtil.languageName(tgtCode);
         String s = style == null ? "code-mixed" : style.toLowerCase(Locale.ROOT);
 
         List<String> chunks = splitChunks(input, 1200);
@@ -495,7 +512,7 @@ final class SarvamLocalGpu {
             int totalTokens = 0;
 
             for (int i = 0; i < chunks.size(); i++) {
-                String prompt = buildSarvamTranslatePrompt(chunks.get(i), tgtName, tgtCode, s);
+                String prompt = buildTranslatePrompt(chunks.get(i), tgtName, tgtCode, s);
                 LlmInferenceSession.LlmInferenceSessionOptions sopts = LlmInferenceSession.LlmInferenceSessionOptions.builder()
                         .setTemperature(0.05f)
                         .setTopK(16)
@@ -505,7 +522,7 @@ final class SarvamLocalGpu {
                     session = LlmInferenceSession.createFromOptions(engine, sopts);
                     session.addQueryChunk(prompt);
                     String raw = session.generateResponse();
-                    String clean = cleanTranslationOutput(raw);
+                    String clean = cleanOutput(raw);
                     try { totalTokens += Math.max(1, session.sizeInTokens(clean)); } catch (Throwable ignored) { totalTokens += Math.max(1, clean.length() / 4); }
                     if (i > 0 && out.length() > 0) out.append('\n');
                     out.append(clean);
@@ -519,15 +536,11 @@ final class SarvamLocalGpu {
             lastLatencyMs = elapsed;
             lastTokPerSec = Math.round((totalTokens * 1000.0 / elapsed) * 10.0) / 10.0;
         }
-        return new SarvamClient.TranslateResult(out.toString().trim(), sourceLang, tgtCode, "local-gpu:" + loadedModelId);
+        return new TranslateResult(out.toString().trim(), sourceLang, tgtCode, "local-gpu:" + loadedModelId);
     }
 
-    /**
-     * Multimodal Audio -> Text / Instant English Translation directly on Mobile GPU
-     * when a Gemma-3n Audio .task bundle is active.
-     */
-    SarvamClient.SttResult transcribeAudioOnGpu(byte[] wavBytes, String langCode, String mode) throws IOException {
-        if (wavBytes == null || wavBytes.length < 44) return new SarvamClient.SttResult("", langCode, "local-gpu");
+    String transcribeAudioOnGpu(byte[] wavBytes, String mode) throws IOException {
+        if (wavBytes == null || wavBytes.length < 44) return "";
         synchronized (inferLock) {
             ensureLoadedLocked(true);
             long t0 = System.currentTimeMillis();
@@ -542,13 +555,11 @@ final class SarvamLocalGpu {
                 session.addAudio(wavBytes);
                 String instr = "translate".equalsIgnoreCase(mode)
                         ? "Translate this spoken Indian audio directly into natural English. Output only the translation."
-                        : "codemix".equalsIgnoreCase(mode)
-                            ? "Transcribe this spoken audio accurately, preserving natural Indian Hinglish / code-mixed words. Output only the transcript."
-                            : "Transcribe this spoken audio accurately in its native script. Output only the transcript.";
+                        : "Transcribe this spoken audio accurately, preserving natural Indian Hinglish / code-mixed words. Output only the transcript.";
                 session.addQueryChunk(instr);
-                String out = cleanTranslationOutput(session.generateResponse());
+                String out = cleanOutput(session.generateResponse());
                 lastLatencyMs = Math.max(1L, System.currentTimeMillis() - t0);
-                return new SarvamClient.SttResult(out, langCode, "local-gpu");
+                return out;
             } finally {
                 if (session != null) {
                     try { session.close(); } catch (Throwable ignored) {}
@@ -557,12 +568,11 @@ final class SarvamLocalGpu {
         }
     }
 
-    /** Runs a live Mobile GPU translation benchmark from Setup and broadcasts measured tok/s & latency. */
     void runBenchmarkAsync() {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    SarvamClient.TranslateResult r = translate(
+                    TranslateResult r = translate(
                             "Please let Mom know I am stuck in traffic and will reach home in fifteen minutes.",
                             "en-IN", "hi-IN", "code-mixed");
                     broadcastState("GPU verified (" + loadedBackend + " · " + lastTokPerSec + " tok/s · "
@@ -575,8 +585,7 @@ final class SarvamLocalGpu {
         }, "openmuse-gpu-bench").start();
     }
 
-    private static String buildSarvamTranslatePrompt(String text, String tgtName, String tgtCode, String style) {
-        // Matches sarvamai/sarvam-translate's Gemma-3 system instruction while supporting Hinglish code-mix
+    private static String buildTranslatePrompt(String text, String tgtName, String tgtCode, String style) {
         if ((style.contains("mix") || style.contains("hinglish")) && "hi-IN".equals(tgtCode)) {
             return "Translate the following sentence into natural conversational Hinglish (everyday Indian Hindi-English code-mixed speech). Output ONLY the translated text without quotes or explanations.\n\n" + text;
         }
@@ -586,10 +595,9 @@ final class SarvamLocalGpu {
         return "Translate the following sentence into " + tgtName + ". Output ONLY the translated text.\n\n" + text;
     }
 
-    private static String cleanTranslationOutput(String raw) {
+    private static String cleanOutput(String raw) {
         if (raw == null) return "";
         String s = raw.trim();
-        // Strip surrounding quotes or chatty prefix if a small model adds one
         if (s.startsWith("```")) {
             int nl = s.indexOf('\n');
             if (nl > 0) s = s.substring(nl + 1);

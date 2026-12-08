@@ -1,6 +1,7 @@
-// Setup: system readiness overview, Meta Model API (Muse Spark & Wonder),
-// Phone Control, Indian Voice & Sarvam AI, Mobile GPU & Local Sarvam Inference,
-// Floating Bubble, Background Resilience, Privacy, and Diagnostics.
+// Setup: system readiness overview, Meta Model API (Muse Spark, Muse Wonder &
+// Muse Voice Transcribe), Phone Control, Muse Voice & Offline Studio Neural TTS
+// (Kokoro-82M / Piper — zero API key), Mobile GPU & 4B On-Device Models
+// (Gemma 4 E4B/E2B & Qwen), Floating Bubble, Background Resilience, Privacy & Logs.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html, bridge, store, setStore, useStore, toast, loadSettings, saveSettings, useResumeRefresh, money } from './core.js';
 import { Icon } from './icons.js';
@@ -37,13 +38,14 @@ function ReadinessGrid({ jump }) {
   const hasMic = bridge.call('hasMic') !== false;
   const gpu = bridge.json('gpuInfo') || { hardwareAccelerated: true, peakHz: 120 };
   const lgpu = store.localGpu || bridge.json('localGpuState') || {};
-  const voiceSub = !hasMic ? 'Allow mic' : s.hasSarvamKey ? 'Sarvam Ready' : lgpu.ready ? 'Local GPU' : 'Ready';
+  const ntts = store.neuralTts || bridge.json('neuralTtsState') || {};
+  const voiceSub = !hasMic ? 'Allow mic' : ntts.ready ? 'Kokoro Studio' : hasKey ? 'Muse ASR' : 'Ready';
 
   const items = [
     ['api', 'key', 'Meta Muse API', hasKey ? (s.keyHint ? 'Key ' + s.keyHint : 'Connected') : 'Add key', hasKey],
     ['phone', 'hand', 'Phone Control', handsOn ? 'Active' : 'Off', handsOn],
-    ['assistant', 'wave', 'Indian Voice', voiceSub, hasMic],
-    ['gpu', 'zap', 'Mobile GPU', (gpu.peakHz ? gpu.peakHz + ' Hz · ' : '') + (lgpu.ready ? 'Inference On' : 'Shader On'), true],
+    ['assistant', 'wave', 'Voice & TTS', voiceSub, hasMic],
+    ['gpu', 'zap', 'Mobile GPU', (gpu.peakHz ? gpu.peakHz + ' Hz · ' : '') + (lgpu.ready ? '4B Ready' : 'Shader On'), true],
   ];
   return html`<div class="ready-grid" aria-label="System status">
     ${items.map(([sec, ico, label, sub, ok], i) => html`<button type="button" key=${i} class=${'ready-tile' + (ok ? ' ok' : ' warn')} onClick=${() => jump(sec)}>
@@ -66,12 +68,22 @@ function ApiSection() {
   const [testing, setTesting] = useState(false);
   const [adv, setAdv] = useState(false);
   const [base, setBase] = useState(s.baseUrl || '');
-  const [ids, setIds] = useState({ sparkId: s.sparkId || '', wonderId: s.wonderId || '' });
+  const [ids, setIds] = useState({
+    sparkId: s.sparkId || 'muse-spark-1.3',
+    wonderId: s.wonderId || 'muse-wonder-1.0',
+    voiceId: s.voiceId || 'muse-voice-transcribe-1.0',
+  });
   const [cap, setCap] = useState(s.budgetUsd != null ? String(s.budgetUsd) : '');
   const m = st.models;
 
   useEffect(() => { setBase(s.baseUrl || ''); }, [s.baseUrl]);
-  useEffect(() => { setIds({ sparkId: s.sparkId || '', wonderId: s.wonderId || '' }); }, [s.sparkId, s.wonderId]);
+  useEffect(() => {
+    setIds({
+      sparkId: s.sparkId || 'muse-spark-1.3',
+      wonderId: s.wonderId || 'muse-wonder-1.0',
+      voiceId: s.voiceId || 'muse-voice-transcribe-1.0',
+    });
+  }, [s.sparkId, s.wonderId, s.voiceId]);
   useEffect(() => { setCap(s.budgetUsd != null ? String(s.budgetUsd) : ''); }, [s.budgetUsd]);
   useEffect(() => {
     if (!m || !m.ok) return;
@@ -79,6 +91,7 @@ function ApiSection() {
     const patch = {};
     if (m.spark && m.spark !== s.sparkId) patch.sparkId = m.spark;
     if (m.wonder && m.wonder !== s.wonderId) patch.wonderId = m.wonder;
+    if (m.voice && m.voice !== s.voiceId) patch.voiceId = m.voice;
     if (Object.keys(patch).length) saveSettings(patch);
   }, [m && m.at]);
   useEffect(() => { if (m) setTesting(false); }, [m && m.at]);
@@ -98,17 +111,17 @@ function ApiSection() {
       badge=${s.hasKey
         ? html`<span class="pill ok"><${Icon} name="check" size=${12} stroke=${2.6} /> Key ${s.keyHint || 'set'}</span>`
         : html`<span class="pill warn"><${Icon} name="alert" size=${12} /> Needed</span>`}
-      hint="Primary reasoning & phone-control brain via https://api.meta.ai/v1 (Muse Spark & Muse Wonder) — encrypted in Android Keystore.">
+      hint="Powers Muse Spark, Muse Wonder, and Muse Voice Transcribe (muse-voice-transcribe-1.0) on https://api.meta.ai/v1 — encrypted in Android Keystore.">
     ${src ? html`<div class="muted small">Stored in: <b>${src}</b></div>` : null}
-    <div class="field-row">
+    <form class="field-row" onSubmit=${(e) => { e.preventDefault(); save(); }}>
       <div class="input-wrap">
         <label for="set-api-key" class="sr-only">Meta API key</label>
-        <input id="set-api-key" type=${show ? 'text' : 'password'} placeholder=${s.hasKey ? 'Paste a new key to replace…' : 'Paste your Meta API key…'} value=${key}
-          onInput=${(e) => setKey(e.target.value)} onKeyDown=${(e) => e.key === 'Enter' && save()} autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <button type="button" class="icon-btn in" aria-label=${show ? 'Hide key' : 'Show key'} onClick=${() => setShow(!show)}><${Icon} name=${show ? 'eyeOff' : 'eye'} size=${17} /></button>
+        <input id="set-api-key" name="metaApiKey" type=${show ? 'text' : 'password'} placeholder=${s.hasKey ? 'Paste a new key to replace…' : 'Paste your Meta API key…'} value=${key}
+          onInput=${(e) => setKey(e.target.value)} autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" />
+        <button type="button" class="icon-btn in" aria-pressed=${show} aria-label=${show ? 'Hide key' : 'Show key'} onClick=${() => setShow(!show)}><${Icon} name=${show ? 'eyeOff' : 'eye'} size=${17} /></button>
       </div>
-      <button type="button" class="btn primary" disabled=${!key.trim()} onClick=${save}>Save</button>
-    </div>
+      <button type="submit" class="btn primary" disabled=${!key.trim()}>Save</button>
+    </form>
     <div class="row gap wrap">
       <button type="button" class="btn small" disabled=${!s.hasKey || testing} onClick=${test}>${testing ? html`<${Spinner} size=${14} />` : html`<${Icon} name="zap" size=${14} />`} Verify connection</button>
       ${s.keySource === 'app' ? html`<button type="button" class="btn small ghost" onClick=${() => { bridge.call('clearApiKey'); loadSettings(); toast('Key removed'); }}><${Icon} name="trash" size=${14} /> Remove</button>` : null}
@@ -147,11 +160,13 @@ function ApiSection() {
     <button type="button" class="disclose" onClick=${() => setAdv(!adv)} aria-expanded=${adv}><${Icon} name=${adv ? 'up' : 'down'} size=${15} /> Endpoint & model IDs</button>
     ${adv ? html`<div class="col gap adv">
       <div class="fld"><label for="set-baseurl">API base URL</label>
-        <input id="set-baseurl" value=${base} onInput=${(e) => setBase(e.target.value)} onBlur=${() => base.trim() !== (s.baseUrl || '') && saveSettings({ baseUrl: base.trim() })} autocapitalize="off" spellcheck="false" placeholder="https://api.meta.ai/v1" /></div>
+        <input id="set-baseurl" value=${base} onInput=${(e) => setBase(e.target.value)} onBlur=${() => base.trim() !== (s.baseUrl || '') && saveSettings({ baseUrl: base.trim() })} autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="https://api.meta.ai/v1" /></div>
       <div class="fld"><label for="set-spark">Muse Spark model ID</label>
-        <input id="set-spark" value=${ids.sparkId} onInput=${(e) => setIds({ ...ids, sparkId: e.target.value })} onBlur=${() => saveSettings({ sparkId: ids.sparkId.trim() })} autocapitalize="off" spellcheck="false" /></div>
+        <input id="set-spark" value=${ids.sparkId} onInput=${(e) => setIds({ ...ids, sparkId: e.target.value })} onBlur=${() => saveSettings({ sparkId: ids.sparkId.trim() })} autocorrect="off" autocapitalize="none" spellcheck="false" /></div>
       <div class="fld"><label for="set-wonder">Muse Wonder model ID</label>
-        <input id="set-wonder" value=${ids.wonderId} onInput=${(e) => setIds({ ...ids, wonderId: e.target.value })} onBlur=${() => saveSettings({ wonderId: ids.wonderId.trim() })} autocapitalize="off" spellcheck="false" /></div>
+        <input id="set-wonder" value=${ids.wonderId} onInput=${(e) => setIds({ ...ids, wonderId: e.target.value })} onBlur=${() => saveSettings({ wonderId: ids.wonderId.trim() })} autocorrect="off" autocapitalize="none" spellcheck="false" /></div>
+      <div class="fld"><label for="set-voiceid">Muse Voice Transcribe model ID</label>
+        <input id="set-voiceid" value=${ids.voiceId} onInput=${(e) => setIds({ ...ids, voiceId: e.target.value })} onBlur=${() => saveSettings({ voiceId: ids.voiceId.trim() })} autocorrect="off" autocapitalize="none" spellcheck="false" /></div>
     </div>` : null}
   </${Section}>`;
 }
@@ -193,9 +208,9 @@ function PhoneSection() {
   </${Section}>`;
 }
 
-// --------------------------------------------- Indian Voice, Prosody & Sarvam AI
+// ------------------------ Muse Voice Transcribe & Studio Neural TTS (Kokoro-82M)
 const LANGS = [
-  ['', 'Auto-detect (Hinglish & 22 Indian languages)'],
+  ['', 'Auto-detect (Hinglish, Indian languages & English)'],
   ['en-IN', 'English (India)'],
   ['hi-IN', 'Hindi / Hinglish (हिन्दी)'],
   ['pa-IN', 'Punjabi (ਪੰਜਾਬੀ)'],
@@ -209,30 +224,26 @@ const LANGS = [
   ['od-IN', 'Odia (ଓଡ଼ିଆ)'],
   ['as-IN', 'Assamese (অসমীয়া)'],
   ['ur-IN', 'Urdu (اردو)'],
-  ['ne-IN', 'Nepali (नेपाली)'],
-  ['kok-IN', 'Konkani (कोंकणी)'],
-  ['mai-IN', 'Maithili (मैथिली)'],
-  ['sa-IN', 'Sanskrit (संस्कृतम्)'],
   ['en-US', 'English (US)'],
   ['en-GB', 'English (UK)'],
 ];
 
-const SARVAM_SPEAKERS = [
-  ['simran', 'Simran', 'Warm, natural Indian conversational voice (Female)'],
-  ['priya', 'Priya', 'Expressive & crisp everyday Hinglish voice (Female)'],
-  ['ritu', 'Ritu', 'Calm, composed assistant voice (Female)'],
-  ['kavya', 'Kavya', 'Bright, natural bilingual voice (Female)'],
-  ['shreya', 'Shreya', 'Clear studio Indian articulation (Female)'],
-  ['shubh', 'Shubh', 'Warm, natural conversational voice (Male)'],
-  ['kabir', 'Kabir', 'Deep, calm Indian voice (Male)'],
-  ['aditya', 'Aditya', 'Crisp, fast assistant voice (Male)'],
-  ['rahul', 'Rahul', 'Friendly everyday Hinglish voice (Male)'],
+const NEURAL_SPEAKERS = [
+  ['hf_alpha', 'Alpha (Indian Female)', 'Warm, natural Hindi, Hinglish & Indian English studio voice'],
+  ['hf_beta', 'Beta (Indian Female)', 'Bright, expressive Hindi & Hinglish conversational voice'],
+  ['hm_omega', 'Omega (Indian Male)', 'Warm, calm Indian male conversational voice'],
+  ['hm_psi', 'Psi (Indian Male)', 'Crisp, clear Indian male assistant voice'],
+  ['af_heart', 'Heart (Studio English · F)', 'Flagship Kokoro studio voice — ultra-human warmth'],
+  ['af_bella', 'Bella (Studio English · F)', 'Soft, expressive everyday studio voice'],
+  ['bf_emma', 'Emma (UK English · F)', 'Clear British studio articulation'],
+  ['am_fenrir', 'Fenrir (Studio English · M)', 'Deep, composed male studio voice'],
+  ['am_michael', 'Michael (Studio English · M)', 'Friendly conversational male studio voice'],
 ];
 
-const SARVAM_MODES = [
-  ['codemix', 'Hinglish & Code-mix', 'Understands natural mixed Indian + English speech (Saaras v4 codemix)'],
-  ['transcribe', 'Native Indic Script', 'Transcribes in Devanagari, Gurmukhi, Tamil, Telugu, Bengali, etc.'],
-  ['translate', 'Instant Speech → English', 'Speak any of 22 Indian languages and translate to English on the fly'],
+const VOICE_MODES = [
+  ['codemix', 'Hinglish & Code-mix', 'Natural mixed Indian + English speech via Muse Voice Transcribe'],
+  ['transcribe', 'Native Indic & English', 'Transcribes speech cleanly in its spoken language'],
+  ['translate', 'Instant Speech → English', 'Translates non-English spoken turns to English via Mobile GPU'],
 ];
 
 function AssistantSection() {
@@ -240,50 +251,35 @@ function AssistantSection() {
   const s = st.settings || {};
   const r = useResumeRefresh();
   const [, force] = useState(0);
-  const [sKey, setSKey] = useState('');
-  const [showKey, setShowKey] = useState(false);
-  const [testingSarvam, setTestingSarvam] = useState(false);
-  const sv = st.sarvam;
 
   useEffect(() => { syncVoiceFromSettings(s); }, [s.voiceEngine]);
   useEffect(() => onVoice(() => force((n) => n + 1)), []);
-  useEffect(() => { if (sv) setTestingSarvam(false); }, [sv && sv.at]);
 
   const isDefault = !!bridge.call('isDefaultAssistant');
   const hasMic = bridge.call('hasMic') !== false;
   const offline = !!bridge.call('offlineSpeechAvailable');
   const eng = s.voiceEngine || V.engine || 'auto';
+  const ntts = st.neuralTts || bridge.json('neuralTtsState') || { packs: [] };
+  const packs = Array.isArray(ntts.packs) ? ntts.packs : [];
 
-  const saveSarvam = () => {
-    const k = sKey.trim();
-    if (!k) return;
-    const res = bridge.call('setSarvamKey', k);
-    if (res === 'ok') {
-      setSKey('');
-      setTestingSarvam(true);
-      loadSettings();
-      toast('Sarvam AI key saved');
-      setTimeout(() => setTestingSarvam(false), 15000);
-    } else {
-      toast(res || 'Could not save Sarvam key', 4000);
-    }
+  const startVoiceDl = (packId) => {
+    const res = bridge.call('downloadNeuralVoice', packId);
+    if (res && res !== 'ok') toast(res, 4500);
   };
-  const verifySarvam = () => {
-    setTestingSarvam(true);
-    setStore({ sarvam: null });
-    bridge.call('testSarvamKey');
-    setTimeout(() => setTestingSarvam(false), 15000);
-  };
+
   const preview = () => {
-    bridge.call('previewVoice',
-      'Namaste! Main OpenMuse hoon — aap aaram se Hinglish ya apni bhasha mein boliye, main sun rahi hoon.',
-      V.lang || 'hi-IN',
-      s.sarvamSpeaker || 'simran');
+    const spk = s.neuralSpeaker || 'hf_alpha';
+    const sample = spk.startsWith('h')
+      ? 'Namaste! Main OpenMuse hoon — aap aaram se Hinglish ya English mein boliye, main sun rahi hoon.'
+      : 'Hi! I am OpenMuse, running offline Kokoro studio neural voice right on your phone.';
+    bridge.call('previewVoice', sample, V.lang || (spk.startsWith('h') ? 'hi-IN' : 'en-US'), spk);
   };
 
-  return html`<${Section} id="assistant" icon="wave" title="Indian Voice & Digital Assistant"
-      badge=${s.hasSarvamKey ? html`<span class="pill ok"><${Icon} name="check" size=${12} stroke=${2.6} /> Sarvam ${s.sarvamKeyHint || 'active'}</span>` : isDefault ? html`<${Done} label="Default" />` : null}
-      hint="Natural Indian voice recognition, Hinglish code-mixing, mid-thought pause holding, instant verbal stop, and human Bulbul v3 voices.">
+  return html`<${Section} id="assistant" icon="wave" title="Voice & Digital Assistant"
+      badge=${ntts.ready
+        ? html`<span class="pill ok"><${Icon} name="check" size=${12} stroke=${2.6} /> Studio Voice</span>`
+        : isDefault ? html`<${Done} label="Default" />` : null}
+      hint="Speech recognition uses Meta's muse-voice-transcribe-1.0 on api.meta.ai (same Meta API key). Spoken replies run 100% offline with Kokoro-82M Studio Neural TTS — zero extra API key.">
     <${Row} title="Microphone permission" sub=${hasMic ? 'Granted for voice dictation, barge-in, and the side-button assistant.' : 'Grant now so voice listening starts immediately when you summon the assistant.'}>
       ${hasMic ? html`<${Done} />` : html`<button type="button" class="btn small primary" onClick=${() => { bridge.call('requestMic'); r(); }}>Allow</button>`}
     </${Row}>
@@ -295,7 +291,46 @@ function AssistantSection() {
       <button type="button" class="btn small" onClick=${() => { if (!bridge.call('tryAssistant')) toast('Could not open assistant overlay'); }}>Launch</button>
     </${Row}>
 
-    <div class="sub-h">Human turn-taking & prosody</div>
+    <div class="sub-h">Studio Neural Voice Output (100% Offline · Zero API Key)</div>
+    ${ntts.message ? html`<div class=${'test-result ' + (ntts.ok === false ? 'bad' : 'ok')} role="status">
+      <${Icon} name=${ntts.ok === false ? 'alert' : 'check'} size=${16} />
+      <div class="grow">${ntts.message}</div>
+    </div>` : null}
+    <div class="gpu-models">
+      ${packs.map((p) => html`<div key=${p.id} class=${'gpu-mcard' + (p.active ? ' active' : '')}>
+        <div class="gpu-mtop">
+          <div class="grow">
+            <div class="gpu-mtitle">${p.title}</div>
+            <div class="gpu-msub">${p.subtitle}</div>
+          </div>
+          <span class="gpu-msize">${p.approxMb} MB</span>
+        </div>
+        ${p.downloading ? html`<progress class="dl-prog" max="100" value=${Math.max(3, p.percent || 0)} aria-label=${`Downloading ${p.title}`} />` : null}
+        <div class="gpu-macts">
+          ${p.downloading
+            ? html`<span class="muted small">Downloading & extracting… ${p.percent || 0}%</span>
+                <button type="button" class="btn small ghost" onClick=${() => bridge.call('cancelNeuralVoiceDownload')}>Cancel</button>`
+            : p.downloaded
+              ? html`${p.active
+                  ? html`<span class="pill ok"><${Icon} name="check" size=${12} stroke=${2.6} /> Active Voice</span>`
+                  : html`<button type="button" class="btn small primary" onClick=${() => bridge.call('selectNeuralVoice', p.id)}>Use voice</button>`}
+                  <button type="button" class="btn small" onClick=${preview}><${Icon} name="volume" size=${14} /> Preview</button>
+                  <button type="button" class="btn small ghost" onClick=${() => bridge.call('deleteNeuralVoice', p.id)}><${Icon} name="trash" size=${14} /> Delete</button>`
+              : html`<button type="button" class="btn small primary" disabled=${!!ntts.downloadingId} onClick=${() => startVoiceDl(p.id)}>
+                  <${Icon} name="Download" size=${14} /> Download voice
+                </button>`}
+        </div>
+      </div>`)}
+    </div>
+
+    <${Row} title="Studio voice persona" sub="Kokoro-82M speaker for Hindi, Hinglish & English replies (download Kokoro above for studio prosody).">
+      <${Select} title="Studio voice persona" value=${s.neuralSpeaker || 'hf_alpha'} onChange=${(v) => saveSettings({ neuralSpeaker: v })} options=${NEURAL_SPEAKERS} />
+    </${Row}>
+    <div class="row gap wrap">
+      <button type="button" class="btn small" onClick=${preview}><${Icon} name="volume" size=${14} /> Preview active voice</button>
+    </div>
+
+    <div class="sub-h">Muse Voice Recognition & Human Prosody</div>
     <div class="prosody-chips" aria-label="Active turn-taking features">
       <span class="pchip"><i />Humming filter ("umm / hmm")</span>
       <span class="pchip"><i />Mid-sentence pause hold</span>
@@ -303,68 +338,38 @@ function AssistantSection() {
       <span class="pchip"><i />"Ruko / Bas karo" instant stop</span>
       <span class="pchip"><i />"Bas itna hi" natural close</span>
     </div>
-    <${Row} title="Speak-to-interrupt (Barge-in)" sub="Hardware echo-cancelled: talk over OpenMuse while it speaks and it stops immediately to listen.">
+    <${Row} title="Recognition engine" sub=${{
+      auto: 'Uses Meta Muse Voice Transcribe (api.meta.ai) with your Meta API key, falling back automatically to Platform Speech.',
+      muse: 'Always use Meta muse-voice-transcribe-1.0 (POST /v1/asr/transcribe) on api.meta.ai.',
+      'local-gpu': 'On-device speech paired with Mobile GPU translation ($0 offline).',
+      phone: 'Android Speech Services (Google / OEM recognizer).',
+      device: '100% offline system speech recognizer.',
+    }[eng] || 'Uses Meta Muse Voice Transcribe with automatic Platform fallback.'}>
+      <${Select} title="Recognition engine" value=${eng} onChange=${(v) => setVoicePref('engine', v)}
+        options=${[
+          ['auto', 'Auto (recommended)', 'Meta Muse Voice Transcribe with seamless Platform fallback'],
+          ['muse', 'Muse Voice Transcribe', 'Meta muse-voice-transcribe-1.0 (uses your Meta API key)'],
+          ['local-gpu', 'On-Device Local GPU', 'Local speech + Mobile GPU translation'],
+          ['phone', 'Platform Speech', 'Google Speech Services or OEM'],
+          ...(offline ? [['device', 'On-Device Offline', 'System offline speech recognizer']] : []),
+        ]} />
+    </${Row}>
+    <${Row} title="Recognition mode" sub=${(VOICE_MODES.find((m) => m[0] === (s.voiceMode || 'codemix')) || VOICE_MODES[0])[2]}>
+      <${Select} title="Recognition mode" value=${s.voiceMode || 'codemix'} onChange=${(v) => saveSettings({ voiceMode: v })} options=${VOICE_MODES} />
+    </${Row}>
+    <${Row} title="Language" sub="Auto-detects Hinglish, Indian scripts & English, or bias toward one language.">
+      <${Select} title="Speech language" value=${V.lang} options=${LANGS} onChange=${(v) => setVoicePref('lang', v)} />
+    </${Row}>
+    <${Row} title="Speak-to-interrupt (Barge-in)" sub="Hardware echo-cancelled: talk over OpenMuse while it speaks and it cuts off in <20 ms to listen.">
       <${Toggle} on=${s.bargeIn !== false} onChange=${(v) => saveSettings({ bargeIn: v })} label="Speak to interrupt" />
     </${Row}>
     <${Row} title="Speak answers aloud" sub="Reads responses in Voice Mode and the side-button assistant.">
       <${Toggle} on=${V.speakReplies} onChange=${(v) => setVoicePref('speakReplies', v)} label="Speak answers aloud" />
     </${Row}>
-
-    <div class="sub-h">Sarvam AI (Saaras v4 · Bulbul v3 · Mayura)</div>
-    <div class="field-row">
-      <div class="input-wrap">
-        <label for="set-sarvam-key" class="sr-only">Sarvam AI subscription key</label>
-        <input id="set-sarvam-key" type=${showKey ? 'text' : 'password'}
-          placeholder=${s.hasSarvamKey ? 'Paste a new Sarvam key to replace…' : 'Paste Sarvam AI key (optional, Keystore)…'}
-          value=${sKey} onInput=${(e) => setSKey(e.target.value)} onKeyDown=${(e) => e.key === 'Enter' && saveSarvam()}
-          autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <button type="button" class="icon-btn in" aria-label=${showKey ? 'Hide key' : 'Show key'} onClick=${() => setShowKey(!showKey)}>
-          <${Icon} name=${showKey ? 'eyeOff' : 'eye'} size=${17} />
-        </button>
-      </div>
-      <button type="button" class="btn primary" disabled=${!sKey.trim()} onClick=${saveSarvam}>Save</button>
-    </div>
-    <div class="row gap wrap">
-      <button type="button" class="btn small" disabled=${!s.hasSarvamKey || testingSarvam} onClick=${verifySarvam}>
-        ${testingSarvam ? html`<${Spinner} size=${14} />` : html`<${Icon} name="zap" size=${14} />`} Verify Sarvam
-      </button>
-      <button type="button" class="btn small" onClick=${preview}><${Icon} name="volume" size=${14} /> Preview voice</button>
-      ${s.sarvamKeySource === 'app' ? html`<button type="button" class="btn small ghost" onClick=${() => { bridge.call('clearSarvamKey'); loadSettings(); setStore({ sarvam: null }); toast('Sarvam key removed'); }}><${Icon} name="trash" size=${14} /> Remove</button>` : null}
-    </div>
-    ${sv && !testingSarvam ? html`<div class=${'test-result ' + (sv.ok ? 'ok' : 'bad')} role="status">
-      <${Icon} name=${sv.ok ? 'check' : 'alert'} size=${16} />
-      <div class="grow">${sv.message}</div>
-    </div>` : null}
-
-    <${Row} title="Voice provider" sub=${{
-      auto: 'Uses Sarvam Saaras v4 + Bulbul v3 when key is set (or Local GPU), with automatic Platform fallback.',
-      'local-gpu': 'On-device speech paired with Mobile GPU Indian translation (zero cloud key needed).',
-      sarvam: 'Always use Sarvam AI Saaras v4 recognition & Bulbul v3 Indian voice.',
-      phone: 'Google Speech Services / OEM recognizer + Indian-locale TTS.',
-      device: '100% offline on-device speech recognizer.',
-    }[eng]}>
-      <${Select} title="Voice provider" value=${eng} onChange=${(v) => setVoicePref('engine', v)}
-        options=${[
-          ['auto', 'Auto (recommended)', 'Sarvam AI / Local GPU when configured, else Platform'],
-          ['local-gpu', 'On-Device Local GPU', 'Local speech + Mobile GPU Indian translation'],
-          ['sarvam', 'Sarvam AI Cloud', 'Saaras v4 STT + Bulbul v3 Indian TTS'],
-          ['phone', 'Platform Speech', 'Google Speech Services or Samsung'],
-          ...(offline ? [['device', 'On-Device Offline', 'System offline speech recognizer']] : []),
-        ]} />
-    </${Row}>
-    <${Row} title="Recognition & translate mode" sub=${(SARVAM_MODES.find((m) => m[0] === (s.sarvamMode || 'codemix')) || SARVAM_MODES[0])[2]}>
-      <${Select} title="Recognition mode" value=${s.sarvamMode || 'codemix'} onChange=${(v) => saveSettings({ sarvamMode: v })} options=${SARVAM_MODES} />
-    </${Row}>
-    <${Row} title="Indian voice persona" sub="Bulbul v3 human Indian speaker used for spoken replies.">
-      <${Select} title="Bulbul v3 voice" value=${s.sarvamSpeaker || 'simran'} onChange=${(v) => saveSettings({ sarvamSpeaker: v })} options=${SARVAM_SPEAKERS} />
-    </${Row}>
-    <${Row} title="Language" sub="Auto-detects Hinglish & Indian scripts, or lock to one language.">
-      <${Select} title="Speech language" value=${V.lang} options=${LANGS} onChange=${(v) => setVoicePref('lang', v)} />
-    </${Row}>
   </${Section}>`;
 }
 
-// ------------------------------- Mobile GPU & On-Device Sarvam Inference
+// ------------------------------- Mobile GPU & On-Device 4B Models
 function GpuSection() {
   const st = useStore();
   const s = st.settings || {};
@@ -373,7 +378,6 @@ function GpuSection() {
   const [adv, setAdv] = useState(false);
   const [hfTok, setHfTok] = useState('');
   const [customUrl, setCustomUrl] = useState(s.customLocalGpuUrl || '');
-  const [trUrl, setTrUrl] = useState(s.sarvamTranslateUrl || '');
   const [benching, setBenching] = useState(false);
 
   const lgpu = st.localGpu || bridge.json('localGpuState') || { models: [] };
@@ -405,11 +409,11 @@ function GpuSection() {
   const wgl = webglRendererInfo();
   const models = Array.isArray(lgpu.models) ? lgpu.models : [];
 
-  return html`<${Section} id="gpu" icon="zap" title="Mobile GPU & Local Sarvam Inference"
+  return html`<${Section} id="gpu" icon="zap" title="Mobile GPU & On-Device 4B Models"
       badge=${lgpu.ready
         ? html`<span class="pill ok"><${Icon} name="check" size=${12} stroke=${2.6} /> GPU Ready</span>`
         : html`<span class="pill ok">${gpu.peakHz || 120} Hz GPU</span>`}
-      hint="Unlocks peak 120Hz display refresh, native AGSL/WebGL2 shaders, and MediaPipe Backend.GPU on-device Indian translation & voice models.">
+      hint="Unlocks peak 120Hz display refresh, native AGSL/WebGL2 shaders, and MediaPipe Backend.GPU on-device 4B / 2B / 1.5B inference.">
     <div class="gpu-banner">
       <div class="gpu-spec">
         <div class="gpu-spec-title">${gpu.renderer || wgl || 'Hardware Mobile GPU'}</div>
@@ -428,11 +432,14 @@ function GpuSection() {
     <${Row} title="120Hz GPU shader core" sub="Renders Muse Core & floating ring with native GLSL / AGSL fragment shaders on the mobile GPU.">
       <${Toggle} on=${shaderOn} onChange=${toggleShader} label="120Hz GPU shader core" />
     </${Row}>
-    <${Row} title="Prefer On-Device GPU for translation" sub="Runs 22-language Indian & Hinglish translation locally on your phone's GPU using sarvam-translate prompts (offline, $0 cost).">
+    <${Row} title="Prefer On-Device GPU for translation" sub="Runs 22-language Indian & Hinglish translation locally on your phone's GPU ($0 offline).">
       <${Toggle} on=${s.preferLocalGpuTranslate !== false} onChange=${(v) => saveSettings({ preferLocalGpuTranslate: v })} label="Prefer On-Device GPU translation" />
     </${Row}>
 
-    <div class="sub-h">On-Device Mobile GPU Models (MediaPipe Backend.GPU)</div>
+    <div class="sub-h">On-Device Mobile GPU Models (MediaPipe Backend.GPU · Public)</div>
+    <div class="gpu-note">
+      <b>Qwen 4 & 4B GPU Guide:</b> Alibaba's open Qwen 4 release so far is <code>Qwen4-35B-A3B</code> (35B MoE, server scale) — no dense <code>Qwen4-4B</code> checkpoint is published yet. For <b>4B</b> mobile GPU inference right now, <b>Google Gemma 4 E4B (2.8 GB below)</b> and converted <b>Qwen 3.5-4B / Qwen 3-4B</b> bundles are the top verified 4B models.
+    </div>
     <div class="gpu-models">
       ${models.map((m) => html`<div key=${m.id} class=${'gpu-mcard' + (m.active ? ' active' : '')}>
         <div class="gpu-mtop">
@@ -442,13 +449,13 @@ function GpuSection() {
           </div>
           ${m.approxMb ? html`<span class="gpu-msize">${m.approxMb >= 1024 ? (m.approxMb / 1024).toFixed(1) + ' GB' : m.approxMb + ' MB'}</span>` : null}
         </div>
-        ${m.id === 'custom-sarvam-task' && !m.downloaded ? html`<div class="fld">
+        ${m.id === 'custom-gpu-task' && !m.downloaded ? html`<div class="fld">
           <label for="set-custom-task" class="sr-only">Custom .task HTTPS URL</label>
           <input id="set-custom-task" value=${customUrl} onInput=${(e) => setCustomUrl(e.target.value)}
             onBlur=${() => saveSettings({ customLocalGpuUrl: customUrl.trim() })}
-            placeholder="https://…/sarvam-translate-q4.task or gemma-3n-audio.task" autocapitalize="off" spellcheck="false" />
+            placeholder="https://…/qwen3.5-4b-q4.task or gemma-3n-audio.task" autocorrect="off" autocapitalize="none" spellcheck="false" />
         </div>` : null}
-        ${m.downloading ? html`<div class="gpu-mbar"><span style=${`width:${Math.max(4, m.percent || 0)}%`} /></div>` : null}
+        ${m.downloading ? html`<progress class="dl-prog" max="100" value=${Math.max(3, m.percent || 0)} aria-label=${`Downloading ${m.title}`} />` : null}
         <div class="gpu-macts">
           ${m.downloading
             ? html`<span class="muted small">Downloading to GPU storage… ${m.percent || 0}%</span>
@@ -460,30 +467,23 @@ function GpuSection() {
                   <button type="button" class="btn small ghost" onClick=${() => bridge.call('deleteLocalGpuModel', m.id)}><${Icon} name="trash" size=${14} /> Delete</button>`
               : html`<button type="button" class="btn small primary" disabled=${!!lgpu.downloadingId} onClick=${() => startDl(m.id)}>
                   <${Icon} name="Download" size=${14} /> Download to GPU
-                </button>
-                ${m.gated && !s.hasHfToken ? html`<span class="muted small">Needs HF token below</span>` : null}`}
+                </button>`}
         </div>
       </div>`)}
     </div>
 
     <button type="button" class="disclose" onClick=${() => setAdv(!adv)} aria-expanded=${adv}>
-      <${Icon} name=${adv ? 'up' : 'down'} size=${15} /> Hugging Face token & sarvamai/sarvam-translate endpoint
+      <${Icon} name=${adv ? 'up' : 'down'} size=${15} /> Optional Hugging Face read token (for private custom URLs)
     </button>
     ${adv ? html`<div class="col gap adv">
       <div class="fld">
-        <label for="set-hf-tok">Hugging Face read token ${s.hasHfToken ? `(saved ${s.hfTokenHint})` : '(optional, for gated Gemma-3 repo)'}</label>
-        <div class="field-row">
-          <input id="set-hf-tok" type="password" value=${hfTok} onInput=${(e) => setHfTok(e.target.value)}
-            placeholder=${s.hasHfToken ? 'Paste new hf_… token to replace' : 'hf_…'} autocomplete="off" autocapitalize="off" spellcheck="false" />
-          <button type="button" class="btn small primary" disabled=${!hfTok.trim()} onClick=${saveHf}>Save</button>
+        <label for="set-hf-tok">Hugging Face read token ${s.hasHfToken ? `(saved ${s.hfTokenHint})` : '(not needed for Gemma 4 or Qwen above)'}</label>
+        <form class="field-row" onSubmit=${(e) => { e.preventDefault(); saveHf(); }}>
+          <input id="set-hf-tok" name="hfToken" type="password" value=${hfTok} onInput=${(e) => setHfTok(e.target.value)}
+            placeholder=${s.hasHfToken ? 'Paste new hf_… token to replace' : 'hf_…'} autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" />
+          <button type="submit" class="btn small primary" disabled=${!hfTok.trim()}>Save</button>
           ${s.hasHfToken ? html`<button type="button" class="btn small ghost" onClick=${() => { bridge.call('clearHfToken'); loadSettings(); toast('HF token removed'); }}>Clear</button>` : null}
-        </div>
-      </div>
-      <div class="fld">
-        <label for="set-sarvam-ow">Self-hosted sarvamai/sarvam-translate endpoint (vLLM / llama.cpp Vulkan GGUF)</label>
-        <input id="set-sarvam-ow" value=${trUrl} onInput=${(e) => setTrUrl(e.target.value)}
-          onBlur=${() => saveSettings({ sarvamTranslateUrl: trUrl.trim() })}
-          placeholder="https://your-host/v1 (optional)" autocapitalize="off" spellcheck="false" />
+        </form>
       </div>
     </div>` : null}
   </${Section}>`;
@@ -532,7 +532,7 @@ function PrivacySection() {
   const st = useStore();
   const s = st.settings || {};
   return html`<${Section} id="privacy" icon="shield" title="Privacy & Security">
-    <p class="muted small">Screen elements and screenshots are sent to <code>api.meta.ai</code> <b>only during an active task</b>. API keys and tokens are encrypted with AES-256-GCM in Android Keystore, On-Device GPU translation runs locally on your phone, and conversations stay on-device.</p>
+    <p class="muted small">Screen elements, screenshots, and Muse Voice audio are sent to <code>api.meta.ai</code> <b>only during an active turn</b>. Your Meta API key is encrypted with AES-256-GCM in Android Keystore, Kokoro-82M Neural TTS and Gemma 4 / Qwen GPU models run 100% locally on your phone, and conversations stay on-device.</p>
     <${Row} title="Screenshots in banking & password apps" sub=${s.sensitiveScreenshots ? 'Allowed when requested by a task.' : 'Blocked by default — banking and password managers are read as redacted text only.'}>
       <${Toggle} on=${!!s.sensitiveScreenshots} onChange=${(v) => saveSettings({ sensitiveScreenshots: v })} label="Screenshots in banking apps" />
     </${Row}>
@@ -554,8 +554,8 @@ function AboutSection() {
     <div class="about-row">
       <${BrandMark} size=${22} />
       <div>
-        <div class="set-title">OpenMuse ${bridge.call('appVersion') || '0.3.0'}</div>
-        <div class="muted small">Meta Muse API · Sarvam Indian Voice · 120Hz Mobile GPU Shaders & Local Inference</div>
+        <div class="set-title">OpenMuse ${bridge.call('appVersion') || '0.4.0'}</div>
+        <div class="muted small">Meta Muse API & Muse Voice · Offline Kokoro-82M Studio Neural TTS · 120Hz Mobile GPU & 4B Local Models</div>
       </div>
     </div>
     <div class="row gap wrap"><button type="button" class="btn small" onClick=${() => setLogs(true)}><${Icon} name="log" size=${14} /> View diagnostic logs</button></div>
@@ -585,7 +585,7 @@ export function SetupView() {
     <header class="page-head">
       <div>
         <h1>Setup</h1>
-        <p class="page-sub">Muse API, Indian voice, mobile GPU & phone permissions</p>
+        <p class="page-sub">Muse API, Kokoro studio neural voice, 4B mobile GPU & permissions</p>
       </div>
     </header>
     <div class="scroll pad col gap" ref=${scroller}>

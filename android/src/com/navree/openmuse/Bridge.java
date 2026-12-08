@@ -88,12 +88,14 @@ public class Bridge {
         JSONObject o = J.parse(json);
         if (o == null) return "Invalid settings";
         String err = Prefs.apply(ctx(), o);
+        if (o.has("voiceId") || o.has("voiceEngine")) Voice.resetMuseAsrFlag();
         brain().broadcast(J.o("type", "settings"));
         return err == null ? "ok" : err;
     }
 
     @JavascriptInterface public String setApiKey(String key) {
         String r = Prefs.setApiKey(ctx(), key);
+        Voice.resetMuseAsrFlag();
         brain().broadcast(J.o("type", "settings"));
         if ("ok".equals(r)) brain().testKey();
         return r;
@@ -101,26 +103,13 @@ public class Bridge {
 
     @JavascriptInterface public void clearApiKey() {
         Prefs.clearApiKey(ctx());
+        Voice.resetMuseAsrFlag();
         brain().broadcast(J.o("type", "settings"));
     }
 
     @JavascriptInterface public void testKey() { brain().testKey(); }
 
     @JavascriptInterface public void refreshModels() { brain().testKey(); }
-
-    @JavascriptInterface public String setSarvamKey(String key) {
-        String r = Prefs.setSarvamKey(ctx(), key);
-        brain().broadcast(J.o("type", "settings"));
-        if ("ok".equals(r)) brain().testSarvamKey();
-        return r;
-    }
-
-    @JavascriptInterface public void clearSarvamKey() {
-        Prefs.clearSarvamKey(ctx());
-        brain().broadcast(J.o("type", "settings"));
-    }
-
-    @JavascriptInterface public void testSarvamKey() { brain().testSarvamKey(); }
 
     // ---------------------------------------------------------------- basics
 
@@ -296,31 +285,44 @@ public class Bridge {
 
     @JavascriptInterface public String gpuInfo() { return Gpu.probe(ctx()).toString(); }
 
-    // ------------------------------------ On-Device Sarvam Mobile GPU Inference
-    @JavascriptInterface public String localGpuState() { return SarvamLocalGpu.get(ctx()).stateJson().toString(); }
+    // ------------------------- On-Device Studio Neural TTS (Kokoro-82M / Piper)
+    @JavascriptInterface public String neuralTtsState() { return NeuralTts.get(ctx()).stateJson().toString(); }
 
-    @JavascriptInterface public String downloadLocalGpuModel(String id, String customUrl) {
-        return SarvamLocalGpu.get(ctx()).startDownload(id, customUrl);
+    @JavascriptInterface public String downloadNeuralVoice(String packId) {
+        return NeuralTts.get(ctx()).startDownload(packId);
     }
 
-    @JavascriptInterface public void cancelLocalGpuDownload() { SarvamLocalGpu.get(ctx()).cancelDownload(); }
+    @JavascriptInterface public void cancelNeuralVoiceDownload() { NeuralTts.get(ctx()).cancelDownload(); }
 
-    @JavascriptInterface public void selectLocalGpuModel(String id) { SarvamLocalGpu.get(ctx()).selectModel(id); }
+    @JavascriptInterface public void selectNeuralVoice(String packId) { NeuralTts.get(ctx()).selectPack(packId); }
 
-    @JavascriptInterface public void deleteLocalGpuModel(String id) { SarvamLocalGpu.get(ctx()).deleteModel(id); }
+    @JavascriptInterface public void deleteNeuralVoice(String packId) { NeuralTts.get(ctx()).deletePack(packId); }
 
-    @JavascriptInterface public void benchmarkLocalGpu() { SarvamLocalGpu.get(ctx()).runBenchmarkAsync(); }
+    // ------------------------ On-Device Mobile GPU Inference (Gemma 4 / Qwen)
+    @JavascriptInterface public String localGpuState() { return LocalGpuEngine.get(ctx()).stateJson().toString(); }
+
+    @JavascriptInterface public String downloadLocalGpuModel(String id, String customUrl) {
+        return LocalGpuEngine.get(ctx()).startDownload(id, customUrl);
+    }
+
+    @JavascriptInterface public void cancelLocalGpuDownload() { LocalGpuEngine.get(ctx()).cancelDownload(); }
+
+    @JavascriptInterface public void selectLocalGpuModel(String id) { LocalGpuEngine.get(ctx()).selectModel(id); }
+
+    @JavascriptInterface public void deleteLocalGpuModel(String id) { LocalGpuEngine.get(ctx()).deleteModel(id); }
+
+    @JavascriptInterface public void benchmarkLocalGpu() { LocalGpuEngine.get(ctx()).runBenchmarkAsync(); }
 
     @JavascriptInterface public String setHfToken(String token) {
         String r = Prefs.setHfToken(ctx(), token);
         brain().broadcast(J.o("type", "settings"));
-        brain().broadcast(J.put(SarvamLocalGpu.get(ctx()).stateJson(), "type", "local-gpu"));
+        brain().broadcast(J.put(LocalGpuEngine.get(ctx()).stateJson(), "type", "local-gpu"));
         return r;
     }
 
     @JavascriptInterface public void clearHfToken() {
         Prefs.clearHfToken(ctx());
         brain().broadcast(J.o("type", "settings"));
-        brain().broadcast(J.put(SarvamLocalGpu.get(ctx()).stateJson(), "type", "local-gpu"));
+        brain().broadcast(J.put(LocalGpuEngine.get(ctx()).stateJson(), "type", "local-gpu"));
     }
 }

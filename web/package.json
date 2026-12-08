@@ -1,6 +1,6 @@
 {
   "name": "openmuse-web",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "OpenMuse's touch-first UI (Preact + htm), bundled by esbuild into android/assets/web.",
   "license": "MIT OR Apache-2.0",

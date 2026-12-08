@@ -8,7 +8,6 @@ import android.util.Base64;
 
 import com.navree.openmuse.core.Agent;
 import com.navree.openmuse.core.MetaClient;
-import com.navree.openmuse.core.SarvamClient;
 
 import org.json.JSONObject;
 
@@ -25,9 +24,9 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * App settings, API keys (Meta Model API + Sarvam AI, both encrypted with an
- * AES-256-GCM key that never leaves Android Keystore), voice preferences,
- * and the monthly spend counter.
+ * App settings, Meta Model API key (encrypted with an AES-256-GCM key that
+ * never leaves Android Keystore), Muse Voice + Studio Neural TTS preferences,
+ * Mobile GPU model preferences, and the monthly spend counter.
  */
 final class Prefs {
     private Prefs() {}
@@ -111,29 +110,6 @@ final class Prefs {
         return "";
     }
 
-    // ------------------------------------------------------- Sarvam API key
-
-    static String setSarvamKey(Context c, String key) { return storeEncrypted(c, "sarvamKey", key, 8); }
-    static void clearSarvamKey(Context c) { clearEncrypted(c, "sarvamKey"); }
-    private static String appSarvamKey(Context c) { return loadEncrypted(c, "sarvamKey"); }
-
-    static String sarvamKey(Context c) {
-        String k = appSarvamKey(c);
-        return !k.isEmpty() ? k : BuildKey.SARVAM_KEY;
-    }
-
-    static String sarvamKeySource(Context c) {
-        if (!appSarvamKey(c).isEmpty()) return "app";
-        return BuildKey.SARVAM_KEY.isEmpty() ? "none" : "build";
-    }
-
-    static String sarvamKeyHint(Context c) {
-        String src = sarvamKeySource(c);
-        if (src.equals("app")) return "…" + prefs(c).getString("sarvamKeyHint", "");
-        if (src.equals("build")) return "…" + BuildKey.SARVAM_KEY.substring(Math.max(0, BuildKey.SARVAM_KEY.length() - 4));
-        return "";
-    }
-
     // ----------------------------------------- Hugging Face token & Local GPU
 
     static String setHfToken(Context c, String token) { return storeEncrypted(c, "hfToken", token, 8); }
@@ -148,22 +124,22 @@ final class Prefs {
     static String customLocalGpuUrl(Context c) { return prefs(c).getString("customLocalGpuUrl", ""); }
     static boolean preferLocalGpuTranslate(Context c) { return prefs(c).getBoolean("preferLocalGpuTranslate", true); }
 
-    static String voiceEngine(Context c) { return prefs(c).getString("voiceEngine", "auto"); }
-    static String sarvamMode(Context c) { return prefs(c).getString("sarvamMode", "codemix"); }
-    static String sarvamSpeaker(Context c) { return SarvamClient.normalizeSpeaker(prefs(c).getString("sarvamSpeaker", "simran")); }
-    static float sarvamPace(Context c) { return Math.max(0.75f, Math.min(1.35f, prefs(c).getFloat("sarvamPace", 1.04f))); }
-    static boolean bargeIn(Context c) { return prefs(c).getBoolean("bargeIn", true); }
+    // ------------------------- Muse Voice Transcribe & Studio Neural TTS
 
-    static SarvamClient sarvamClient(Context c) {
-        SharedPreferences p = prefs(c);
-        return new SarvamClient(
-                p.getString("sarvamBaseUrl", SarvamClient.DEFAULT_BASE),
-                sarvamKey(c),
-                p.getString("sarvamTranslateUrl", ""),
-                "",
-                p.getString("sarvamTranslateModel", SarvamClient.HF_MODEL_ID)
-        );
+    static String baseUrl(Context c) { return prefs(c).getString("baseUrl", MetaClient.DEFAULT_BASE); }
+    static String voiceModelId(Context c) { return prefs(c).getString("voiceId", MetaClient.DEFAULT_VOICE_MODEL); }
+    static String voiceEngine(Context c) {
+        String v = prefs(c).getString("voiceEngine", "auto");
+        return v.matches("auto|muse|local-gpu|phone|device") ? v : "auto";
     }
+    static String voiceMode(Context c) {
+        String m = prefs(c).getString("voiceMode", "codemix");
+        return m.matches("codemix|transcribe|translate") ? m : "codemix";
+    }
+    static String activeNeuralVoicePack(Context c) { return prefs(c).getString("activeNeuralVoicePack", ""); }
+    static String neuralSpeaker(Context c) { return NeuralTts.normalizeSpeaker(prefs(c).getString("neuralSpeaker", "hf_alpha")); }
+    static float voicePace(Context c) { return Math.max(0.75f, Math.min(1.35f, prefs(c).getFloat("voicePace", 1.03f))); }
+    static boolean bargeIn(Context c) { return prefs(c).getBoolean("bargeIn", true); }
 
     // ------------------------------------------------------------- settings
 
@@ -174,29 +150,26 @@ final class Prefs {
             o.put("hasKey", !apiKey(c).isEmpty());
             o.put("keySource", keySource(c));
             o.put("keyHint", keyHint(c));
-            o.put("baseUrl", p.getString("baseUrl", MetaClient.DEFAULT_BASE));
+            o.put("baseUrl", baseUrl(c));
             o.put("model", p.getString("model", "auto"));
             o.put("effort", p.getString("effort", "low"));
             o.put("sparkId", p.getString("sparkId", "muse-spark-1.3"));
             o.put("wonderId", p.getString("wonderId", "muse-wonder-1.0"));
+            o.put("voiceId", voiceModelId(c));
             o.put("maxSteps", p.getInt("maxSteps", 40));
             o.put("budgetUsd", (double) p.getFloat("budgetUsd", 1.0f));
             o.put("spentUsd", spent(c));
             o.put("policy", PhoneTools.policy(c));
             o.put("sensitiveScreenshots", p.getBoolean("sensitiveScreenshots", false));
-            // Sarvam AI & Indian Voice settings
-            o.put("hasSarvamKey", !sarvamKey(c).isEmpty());
-            o.put("sarvamKeySource", sarvamKeySource(c));
-            o.put("sarvamKeyHint", sarvamKeyHint(c));
-            o.put("sarvamBaseUrl", p.getString("sarvamBaseUrl", SarvamClient.DEFAULT_BASE));
-            o.put("sarvamTranslateUrl", p.getString("sarvamTranslateUrl", ""));
-            o.put("sarvamTranslateModel", p.getString("sarvamTranslateModel", SarvamClient.HF_MODEL_ID));
-            o.put("sarvamMode", sarvamMode(c));
-            o.put("sarvamSpeaker", sarvamSpeaker(c));
-            o.put("sarvamPace", (double) sarvamPace(c));
+            // Muse Voice & On-Device Kokoro Neural TTS
             o.put("voiceEngine", voiceEngine(c));
+            o.put("voiceMode", voiceMode(c));
+            o.put("neuralSpeaker", neuralSpeaker(c));
+            o.put("voicePace", (double) voicePace(c));
             o.put("bargeIn", bargeIn(c));
+            // Mobile GPU
             o.put("preferLocalGpuTranslate", preferLocalGpuTranslate(c));
+            o.put("customLocalGpuUrl", customLocalGpuUrl(c));
             o.put("hasHfToken", hasHfToken(c));
             o.put("hfTokenHint", hfTokenHint(c));
         } catch (Exception ignored) {}
@@ -212,37 +185,19 @@ final class Prefs {
             if (err != null) return err;
             e.putString("baseUrl", b.isEmpty() ? MetaClient.DEFAULT_BASE : b);
         }
-        if (o.has("sarvamBaseUrl")) {
-            String b = o.optString("sarvamBaseUrl").trim();
-            String err = MetaClient.validateBase(b);
-            if (err != null) return err;
-            e.putString("sarvamBaseUrl", b.isEmpty() ? SarvamClient.DEFAULT_BASE : b);
-        }
-        if (o.has("sarvamTranslateUrl")) {
-            String b = o.optString("sarvamTranslateUrl").trim();
-            if (!b.isEmpty()) {
-                String err = MetaClient.validateBase(b);
-                if (err != null) return err;
-            }
-            e.putString("sarvamTranslateUrl", b);
-        }
-        if (o.has("sarvamTranslateModel")) {
-            String m = o.optString("sarvamTranslateModel").trim();
-            e.putString("sarvamTranslateModel", m.isEmpty() ? SarvamClient.HF_MODEL_ID : m);
-        }
-        if (o.has("sarvamMode")) {
-            String m = o.optString("sarvamMode");
-            if (m.matches("codemix|transcribe|translate|translit")) e.putString("sarvamMode", m);
-        }
-        if (o.has("sarvamSpeaker")) {
-            e.putString("sarvamSpeaker", SarvamClient.normalizeSpeaker(o.optString("sarvamSpeaker")));
-        }
-        if (o.has("sarvamPace")) {
-            e.putFloat("sarvamPace", (float) Math.max(0.75, Math.min(1.35, o.optDouble("sarvamPace", 1.04))));
-        }
         if (o.has("voiceEngine")) {
             String v = o.optString("voiceEngine");
-            if (v.matches("auto|local-gpu|sarvam|phone|device")) e.putString("voiceEngine", v);
+            if (v.matches("auto|muse|local-gpu|phone|device")) e.putString("voiceEngine", v);
+        }
+        if (o.has("voiceMode")) {
+            String m = o.optString("voiceMode");
+            if (m.matches("codemix|transcribe|translate")) e.putString("voiceMode", m);
+        }
+        if (o.has("neuralSpeaker")) {
+            e.putString("neuralSpeaker", NeuralTts.normalizeSpeaker(o.optString("neuralSpeaker")));
+        }
+        if (o.has("voicePace")) {
+            e.putFloat("voicePace", (float) Math.max(0.75, Math.min(1.35, o.optDouble("voicePace", 1.03))));
         }
         if (o.has("bargeIn")) e.putBoolean("bargeIn", o.optBoolean("bargeIn", true));
         if (o.has("preferLocalGpuTranslate")) e.putBoolean("preferLocalGpuTranslate", o.optBoolean("preferLocalGpuTranslate", true));
@@ -264,6 +219,7 @@ final class Prefs {
         }
         if (o.has("sparkId") && !o.optString("sparkId").trim().isEmpty()) e.putString("sparkId", o.optString("sparkId").trim());
         if (o.has("wonderId") && !o.optString("wonderId").trim().isEmpty()) e.putString("wonderId", o.optString("wonderId").trim());
+        if (o.has("voiceId") && !o.optString("voiceId").trim().isEmpty()) e.putString("voiceId", o.optString("voiceId").trim());
         if (o.has("maxSteps")) e.putInt("maxSteps", Math.max(5, Math.min(200, o.optInt("maxSteps", 40))));
         if (o.has("budgetUsd")) e.putFloat("budgetUsd", (float) Math.max(0, Math.min(100, o.optDouble("budgetUsd", 1.0))));
         if (o.has("sensitiveScreenshots")) e.putBoolean("sensitiveScreenshots", o.optBoolean("sensitiveScreenshots"));
@@ -280,7 +236,7 @@ final class Prefs {
         SharedPreferences p = prefs(c);
         Agent.Config cfg = new Agent.Config();
         cfg.apiKey = apiKey(c);
-        cfg.baseUrl = p.getString("baseUrl", MetaClient.DEFAULT_BASE);
+        cfg.baseUrl = baseUrl(c);
         cfg.mode = p.getString("model", "auto");
         cfg.sparkId = p.getString("sparkId", cfg.sparkId);
         cfg.wonderId = p.getString("wonderId", cfg.wonderId);
@@ -313,9 +269,14 @@ final class Prefs {
     }
 
     static void saveModelIds(Context c, String spark, String wonder) {
+        saveModelIds(c, spark, wonder, null);
+    }
+
+    static void saveModelIds(Context c, String spark, String wonder, String voice) {
         SharedPreferences.Editor e = prefs(c).edit();
         if (spark != null && !spark.isEmpty()) e.putString("sparkId", spark);
         if (wonder != null && !wonder.isEmpty()) e.putString("wonderId", wonder);
+        if (voice != null && !voice.isEmpty()) e.putString("voiceId", voice);
         e.apply();
     }
 }

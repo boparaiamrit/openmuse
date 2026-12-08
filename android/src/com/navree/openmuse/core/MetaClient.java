@@ -18,11 +18,26 @@ import java.util.Locale;
 
 /**
  * A small client for Meta's OpenAI-compatible Model API
- * (https://api.meta.ai/v1): streaming chat completions with tool calls, and
- * the model list. Pure Java (no Android imports) so it also runs on a PC.
+ * (https://api.meta.ai/v1): streaming chat completions with tool calls,
+ * Muse Voice Transcribe (POST /asr/transcribe), and the model list.
+ * Pure Java (no Android imports) so it also runs on a PC.
  */
 public final class MetaClient {
     public static final String DEFAULT_BASE = "https://api.meta.ai/v1";
+    public static final String DEFAULT_VOICE_MODEL = "muse-voice-transcribe-1.0";
+
+    /** Assembled result from POST /asr/transcribe (muse-voice-transcribe-1.0). */
+    public static final class TranscribeResult {
+        public final String transcript;
+        public final String model;
+        public final List<JSONObject> turns;
+
+        public TranscribeResult(String transcript, String model, List<JSONObject> turns) {
+            this.transcript = transcript == null ? "" : transcript.trim();
+            this.model = model == null ? "" : model;
+            this.turns = turns == null ? new ArrayList<JSONObject>() : turns;
+        }
+    }
 
     /** A classified API failure. */
     public static final class ApiException extends IOException {
@@ -107,7 +122,7 @@ public final class MetaClient {
         c.setConnectTimeout(connectTimeoutMs);
         c.setReadTimeout(readTimeoutMs);
         c.setRequestProperty("Authorization", "Bearer " + key);
-        c.setRequestProperty("User-Agent", "OpenMuse/0.2");
+        c.setRequestProperty("User-Agent", "OpenMuse/0.4");
         c.setRequestProperty("Accept", "application/json, text/event-stream");
         return c;
     }
@@ -149,6 +164,118 @@ public final class MetaClient {
             current = null;
             c.disconnect();
         }
+    }
+
+    /**
+     * POST /asr/transcribe using Meta's Muse Voice Transcribe model
+     * (muse-voice-transcribe-1.0) with the same META_API_KEY.
+     *
+     * Sends multipart/form-data with:
+     *   - part "request" (application/json): {model, audioEncoding:"WAV", mode:"PUSH_TO_TALK", languageBias, keywords}
+     *   - part "audio"   (audio/wav):        16 kHz / 24 kHz 16-bit mono PCM WAV bytes
+     */
+    public TranscribeResult transcribe(byte[] wavBytes, String voiceModel, List<String> languageBias, List<String> keywords) throws ApiException {
+        String modelId = (voiceModel == null || voiceModel.trim().isEmpty()) ? DEFAULT_VOICE_MODEL : voiceModel.trim();
+        if (wavBytes == null || wavBytes.length < 44) {
+            return new TranscribeResult("", modelId, new ArrayList<JSONObject>());
+        }
+        try {
+            return transcribeOnce(wavBytes, modelId, languageBias, keywords, true);
+        } catch (ApiException e) {
+            if ("bad_request".equals(e.code) && ((languageBias != null && !languageBias.isEmpty()) || (keywords != null && !keywords.isEmpty()))) {
+                return transcribeOnce(wavBytes, modelId, null, null, false);
+            }
+            throw e;
+        }
+    }
+
+    private TranscribeResult transcribeOnce(byte[] wavBytes, String modelId, List<String> languageBias, List<String> keywords, boolean includeHints) throws ApiException {
+        if (cancelled) throw new ApiException("cancelled", 0, "Stopped", 0, null);
+        HttpURLConnection c = openSafe("/asr/transcribe", "POST");
+        current = c;
+        try {
+            c.setRequestProperty("Accept", "application/json");
+            c.setReadTimeout(Math.min(readTimeoutMs, 30000));
+            JSONObject req = J.o(
+                    "model", modelId,
+                    "audioEncoding", "WAV",
+                    "mode", "PUSH_TO_TALK"
+            );
+            if (includeHints) {
+                if (languageBias != null && !languageBias.isEmpty()) {
+                    J.put(req, "languageBias", new JSONArray(languageBias));
+                }
+                if (keywords != null && !keywords.isEmpty()) {
+                    J.put(req, "keywords", new JSONArray(keywords));
+                }
+            }
+            String boundary = "----OpenMuseAsr" + Long.toHexString(System.nanoTime());
+            ByteArrayOutputStream payload = new ByteArrayOutputStream(wavBytes.length + 768);
+            writeJsonPart(payload, boundary, "request", req.toString());
+            writeBinaryPart(payload, boundary, "audio", "speech.wav", "audio/wav", wavBytes);
+            payload.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+
+            byte[] body = payload.toByteArray();
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+            c.setFixedLengthStreamingMode(body.length);
+            OutputStream os = c.getOutputStream();
+            os.write(body);
+            os.close();
+
+            int code = c.getResponseCode();
+            String resp = readAll(code >= 400 ? c.getErrorStream() : c.getInputStream());
+            if (code >= 400) throw classify(code, resp, c.getHeaderField("Retry-After"));
+
+            JSONObject o = new JSONObject(resp);
+            List<JSONObject> turnsList = new ArrayList<>();
+            JSONArray turnsArr = o.optJSONArray("turns");
+            StringBuilder joinedTurns = new StringBuilder();
+            if (turnsArr != null) {
+                for (int i = 0; i < turnsArr.length(); i++) {
+                    JSONObject t = turnsArr.optJSONObject(i);
+                    if (t == null) continue;
+                    turnsList.add(t);
+                    String piece = t.optString("transcript", t.optString("text", "")).trim();
+                    if (!piece.isEmpty()) {
+                        if (joinedTurns.length() > 0) joinedTurns.append(' ');
+                        joinedTurns.append(piece);
+                    }
+                }
+            }
+            String transcript = o.optString("transcript", "").trim();
+            if (transcript.isEmpty()) transcript = o.optString("text", "").trim();
+            if (transcript.isEmpty()) transcript = joinedTurns.toString().trim();
+            return new TranscribeResult(transcript, o.optString("model", modelId), turnsList);
+        } catch (ApiException e) {
+            throw e;
+        } catch (IOException e) {
+            if (cancelled) throw new ApiException("cancelled", 0, "Stopped", 0, null);
+            throw network(e);
+        } catch (Exception e) {
+            if (cancelled) throw new ApiException("cancelled", 0, "Stopped", 0, null);
+            throw new ApiException("server", 0, "Could not parse Muse Voice transcription: " + e.getMessage(), 0, null);
+        } finally {
+            current = null;
+            c.disconnect();
+        }
+    }
+
+    private static void writeJsonPart(ByteArrayOutputStream out, String boundary, String name, String json) throws IOException {
+        String h = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"" + name + "\"\r\n"
+                + "Content-Type: application/json\r\n\r\n"
+                + json + "\r\n";
+        out.write(h.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void writeBinaryPart(ByteArrayOutputStream out, String boundary, String name, String filename, String mime, byte[] data) throws IOException {
+        String h = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"" + name + "\"; filename=\"" + filename + "\"\r\n"
+                + "Content-Type: " + mime + "\r\n\r\n";
+        out.write(h.getBytes(StandardCharsets.UTF_8));
+        out.write(data);
+        out.write("\r\n".getBytes(StandardCharsets.UTF_8));
     }
 
     /**

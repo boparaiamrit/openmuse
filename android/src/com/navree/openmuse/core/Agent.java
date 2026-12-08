@@ -355,12 +355,15 @@ public final class Agent {
         }
     }
 
-    /** Picks the newest "muse-spark-*" / "muse-wonder-*" id (Wonder Full is not on the API). */
+    /** Picks the newest "muse-spark-*", "muse-wonder-*", or "muse-voice-transcribe-*" id (Wonder Full is not on the API). */
     public static String pickModel(List<String> ids, String family) {
         String best = null;
         for (String id : ids) {
             String l = id.toLowerCase(Locale.ROOT);
-            if (!l.contains("muse") || !l.contains(family) || l.contains("full")) continue;
+            boolean match = "voice".equals(family)
+                    ? (l.contains("muse-voice") || l.contains("voice-transcribe") || (l.contains("muse") && l.contains("transcribe")))
+                    : (l.contains("muse") && l.contains(family) && !l.contains("full"));
+            if (!match) continue;
             if (best == null || compareVersions(id, best) > 0) best = id;
         }
         return best;

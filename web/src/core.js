@@ -56,7 +56,7 @@ window.museEvent = (ev) => {
   if (!ev || !ev.type) return;
   if (ev.type === 'settings') loadSettings();
   if (ev.type === 'models') setStore({ models: { ...ev, at: Date.now() } });
-  if (ev.type === 'sarvam') setStore({ sarvam: { ...ev, at: Date.now() } });
+  if (ev.type === 'neural-tts') setStore({ neuralTts: { ...ev, at: Date.now() } });
   if (ev.type === 'local-gpu') setStore({ localGpu: { ...ev, at: Date.now() } });
   eventHandlers.forEach((f) => { try { f(ev); } catch (e) { console.warn(e); } });
 };
@@ -68,7 +68,7 @@ export const store = {
   toast: null,
   settings: {},
   models: null, // last `models` event
-  sarvam: null, // last `sarvam` verification event
+  neuralTts: null, // last `neural-tts` download/select event
   localGpu: null, // last `local-gpu` download/benchmark event
 };
 let raf = 0;

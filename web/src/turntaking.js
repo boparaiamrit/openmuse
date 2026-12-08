@@ -1,6 +1,6 @@
 // Human & Indian conversational turn-taking, prosody, and local intent engine.
 // Mirrors com.navree.openmuse.core.TurnTaking so streaming partials from both
-// Android Platform Speech and Sarvam Saaras v4 share identical prosodic timing:
+// Meta Muse Voice Transcribe and Android Platform Speech share identical timing:
 //   - Vocal hums ("hmm", "umm", "हम्म", "ਹੂੰ") never trigger bogus LLM turns
 //   - Mid-thought pauses ("Open WhatsApp aur…", "mera matlab…", "actually…") hold 3.8s
 //   - Explicit wait cues ("ek minute", "ruko zara", "hold on") wait 25s patiently

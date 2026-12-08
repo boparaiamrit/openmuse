@@ -25,40 +25,53 @@ export function installMock(params) {
     effort: 'low',
     sparkId: 'muse-spark-1.3',
     wonderId: 'muse-wonder-1.0',
+    voiceId: 'muse-voice-transcribe-1.0',
     maxSteps: 40,
     budgetUsd: 1,
     spentUsd: 0.37,
     policy: 'risky',
     sensitiveScreenshots: false,
-    hasSarvamKey: params.has('sarvam'),
-    sarvamKeySource: params.has('sarvam') ? 'app' : 'none',
-    sarvamKeyHint: params.has('sarvam') ? '…9d4e' : '',
-    sarvamMode: 'codemix',
-    sarvamSpeaker: 'simran',
-    sarvamPace: 1.04,
+    voiceMode: 'codemix',
+    neuralSpeaker: 'hf_alpha',
+    voicePace: 1.03,
     voiceEngine: 'auto',
     bargeIn: true,
     preferLocalGpuTranslate: true,
     hasHfToken: false,
     hfTokenHint: '',
-    sarvamTranslateUrl: '',
     customLocalGpuUrl: '',
+  };
+  const neuralTts = {
+    supported: true,
+    ready: params.has('ttsready'),
+    activePackId: params.has('ttsready') ? 'kokoro-multilang-int8' : '',
+    activeIsKokoro: params.has('ttsready'),
+    speaker: 'hf_alpha',
+    pace: 1.03,
+    downloadingId: '',
+    downloadPercent: 0,
+    packs: [
+      { id: 'kokoro-multilang-int8', title: 'Kokoro-82M Studio Neural (Hindi + English · INT8)', subtitle: 'Studio human prosody · 9 curated Indian & English voices (Alpha, Omega, Heart, Bella, Fenrir) · 100% offline', approxMb: 126, kokoro: true, downloaded: params.has('ttsready'), active: params.has('ttsready'), downloading: false, percent: params.has('ttsready') ? 100 : 0 },
+      { id: 'piper-hi-priyamvada', title: 'Piper Indian Neural · Priyamvada (Fast · INT8)', subtitle: '20 MB instant download · natural Hindi & Hinglish female neural voice', approxMb: 20, kokoro: false, downloaded: false, active: false, downloading: false, percent: 0 },
+      { id: 'piper-hi-rohan', title: 'Piper Indian Neural · Rohan (Fast · INT8)', subtitle: '20 MB instant download · natural Hindi & Hinglish male neural voice', approxMb: 20, kokoro: false, downloaded: false, active: false, downloading: false, percent: 0 },
+    ],
   };
   const localGpu = {
     supported: true,
     ready: params.has('gpuready'),
-    activeId: params.has('gpuready') ? 'indic-fast-0.5b-gpu' : '',
-    loadedId: params.has('gpuready') ? 'indic-fast-0.5b-gpu' : '',
+    activeId: params.has('gpuready') ? 'gemma4-e4b-gpu' : '',
+    loadedId: params.has('gpuready') ? 'gemma4-e4b-gpu' : '',
     backend: 'GPU (OpenCL / GLES Compute)',
     deviceRamMb: 11840,
     freeStorageMb: 64200,
     downloadingId: '',
     downloadPercent: 0,
     models: [
-      { id: 'gemma3-1b-indic-gpu', title: 'Gemma-3 1B Indic Translate (INT4 · GPU)', subtitle: 'Same Gemma-3 256k Indic vocab as sarvamai/sarvam-translate · 22 Indian languages + Hinglish', approxMb: 529, gated: true, downloaded: false, active: false, downloading: false, percent: 0 },
-      { id: 'indic-fast-0.5b-gpu', title: 'Fast Multilingual Translate 0.5B (Q8 · GPU)', subtitle: 'Public instant download (no HF token) · ultra-low latency mobile GPU translation', approxMb: 520, gated: false, downloaded: params.has('gpuready'), active: params.has('gpuready'), downloading: false, percent: params.has('gpuready') ? 100 : 0 },
-      { id: 'indic-pro-1.5b-gpu', title: 'Pro Indic & Code-Mix Translate 1.5B (Q8 · GPU)', subtitle: 'Public download (no HF token) · richer Hinglish, Hindi, Punjabi, Tamil & regional idioms', approxMb: 1524, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
-      { id: 'custom-sarvam-task', title: 'Custom sarvam-translate / Gemma-3n Audio (.task)', subtitle: 'Load a converted sarvamai/sarvam-translate.task or multimodal Gemma-3n Audio+Translate .task URL', approxMb: 0, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
+      { id: 'gemma4-e4b-gpu', title: 'Google Gemma 4 E4B (4B · INT4 Mobile GPU)', subtitle: 'Public Apache-2.0 4B flagship (no HF token) · strongest on-device reasoning, Hindi, Hinglish & English (8 GB+ RAM)', approxMb: 2827, gated: false, downloaded: params.has('gpuready'), active: params.has('gpuready'), downloading: false, percent: params.has('gpuready') ? 100 : 0 },
+      { id: 'gemma4-e2b-gpu', title: 'Google Gemma 4 E2B (2B · INT4 Mobile GPU)', subtitle: 'Public Apache-2.0 2B model (no HF token) · balanced speed & quality on Adreno / Mali GPUs', approxMb: 1911, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
+      { id: 'qwen2.5-1.5b-gpu', title: 'Alibaba Qwen 2.5 1.5B Instruct (Q8 · GPU)', subtitle: 'Public Qwen multilingual GPU bundle (no HF token) · crisp local translation & code-mixing', approxMb: 1524, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
+      { id: 'qwen2.5-0.5b-gpu', title: 'Alibaba Qwen 2.5 0.5B Fast (Q8 · GPU)', subtitle: 'Public 520 MB instant GPU model · ultra-low latency on any 64-bit phone', approxMb: 520, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
+      { id: 'custom-gpu-task', title: 'Custom 4B / Multimodal GPU Bundle (.task)', subtitle: 'Load any MediaPipe .task URL (e.g. converted Qwen3.5-4B / Qwen3-4B or multimodal Audio .task)', approxMb: 0, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
     ],
   };
   const phone = {
@@ -344,8 +357,8 @@ export function installMock(params) {
     setSettings(json) {
       const p = JSON.parse(json || '{}');
       for (const k of [
-        'baseUrl', 'model', 'effort', 'sparkId', 'wonderId', 'maxSteps', 'budgetUsd', 'policy', 'sensitiveScreenshots',
-        'sarvamMode', 'sarvamSpeaker', 'sarvamPace', 'voiceEngine', 'bargeIn', 'preferLocalGpuTranslate', 'sarvamTranslateUrl', 'customLocalGpuUrl',
+        'baseUrl', 'model', 'effort', 'sparkId', 'wonderId', 'voiceId', 'maxSteps', 'budgetUsd', 'policy', 'sensitiveScreenshots',
+        'voiceMode', 'neuralSpeaker', 'voicePace', 'voiceEngine', 'bargeIn', 'preferLocalGpuTranslate', 'customLocalGpuUrl',
       ]) if (k in p) settings[k] = p[k];
       if ('policy' in p) phone.policy = p.policy;
       emit({ type: 'settings' });
@@ -365,25 +378,49 @@ export function installMock(params) {
     testKey() { this.refreshModels(); },
     refreshModels() {
       setTimeout(() => emit(settings.hasKey
-        ? { type: 'models', ok: true, models: ['muse-spark-1.3', 'muse-wonder-1.0'], spark: 'muse-spark-1.3', wonder: 'muse-wonder-1.0', message: 'Connected. Spark: muse-spark-1.3. Wonder: muse-wonder-1.0.' }
+        ? {
+          type: 'models',
+          ok: true,
+          models: ['muse-spark-1.3', 'muse-wonder-1.0', 'muse-voice-transcribe-1.0'],
+          spark: 'muse-spark-1.3',
+          wonder: 'muse-wonder-1.0',
+          voice: 'muse-voice-transcribe-1.0',
+          message: 'Connected. Spark: muse-spark-1.3. Wonder: muse-wonder-1.0. Voice: muse-voice-transcribe-1.0.',
+        }
         : { type: 'models', ok: false, models: [], message: 'No API key set.' }), 600);
     },
-    setSarvamKey(key) {
-      key = (key || '').trim();
-      if (key.length < 8) return 'That does not look like a Sarvam API key.';
-      Object.assign(settings, { hasSarvamKey: true, sarvamKeySource: 'app', sarvamKeyHint: '…' + key.slice(-4) });
-      emit({ type: 'settings' });
-      this.testSarvamKey();
+    neuralTtsState: () => JSON.stringify(neuralTts),
+    downloadNeuralVoice(pid) {
+      const p = neuralTts.packs.find((x) => x.id === pid);
+      if (!p) return 'Unknown voice pack';
+      neuralTts.downloadingId = pid;
+      p.downloading = true; p.percent = 24;
+      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)) });
+      setTimeout(() => {
+        p.downloading = false; p.downloaded = true; p.percent = 100;
+        neuralTts.packs.forEach((x) => { x.active = x.id === pid; });
+        neuralTts.downloadingId = ''; neuralTts.ready = true; neuralTts.activePackId = pid; neuralTts.activeIsKokoro = !!p.kokoro;
+        emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: p.title + ' installed and active (100% offline, zero API key).' });
+      }, 750);
       return 'ok';
     },
-    clearSarvamKey() {
-      Object.assign(settings, { hasSarvamKey: false, sarvamKeySource: 'none', sarvamKeyHint: '' });
-      emit({ type: 'settings' });
+    cancelNeuralVoiceDownload() {
+      neuralTts.packs.forEach((x) => { x.downloading = false; });
+      neuralTts.downloadingId = '';
+      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)) });
     },
-    testSarvamKey() {
-      setTimeout(() => emit(settings.hasSarvamKey
-        ? { type: 'sarvam', ok: true, model: 'mayura:v1', message: 'Connected to Sarvam AI (mayura:v1 · Saaras v4 · Bulbul v3). Sample: "Namaste, aap kaise hain?"' }
-        : { type: 'sarvam', ok: false, message: 'No Sarvam API key set.' }), 500);
+    selectNeuralVoice(pid) {
+      neuralTts.packs.forEach((x) => { x.active = x.id === pid && x.downloaded; });
+      neuralTts.activePackId = pid;
+      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Active studio voice updated.' });
+    },
+    deleteNeuralVoice(pid) {
+      const p = neuralTts.packs.find((x) => x.id === pid);
+      if (p) { p.downloaded = false; p.active = false; p.percent = 0; }
+      const next = neuralTts.packs.find((x) => x.downloaded);
+      neuralTts.ready = !!next; neuralTts.activePackId = next ? next.id : '';
+      if (next) next.active = true;
+      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Voice pack removed from phone storage.' });
     },
     gpuInfo: () => JSON.stringify({
       hardwareAccelerated: true,
@@ -516,7 +553,7 @@ export function installMock(params) {
     copyText(t) { try { navigator.clipboard.writeText(t); } catch {} },
     readClipboard: () => '',
     toast(m) { console.info('[mock toast]', m); },
-    appVersion: () => '0.3.0',
+    appVersion: () => '0.4.0',
     getAppLog: () => [
       new Date(now - 90e3).toISOString() + ' I MuseService: started',
       new Date(now - 60e3).toISOString() + ' I Agent: task c1 model=spark steps=7',

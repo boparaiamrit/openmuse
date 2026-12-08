@@ -1,7 +1,8 @@
 import com.navree.openmuse.core.Agent;
+import com.navree.openmuse.core.AudioUtil;
 import com.navree.openmuse.core.Conversation;
 import com.navree.openmuse.core.J;
-import com.navree.openmuse.core.SarvamClient;
+import com.navree.openmuse.core.MetaClient;
 import com.navree.openmuse.core.Tools;
 import com.navree.openmuse.core.TurnTaking;
 import com.sun.net.httpserver.HttpServer;
@@ -53,39 +54,27 @@ public class AgentTest {
     static String finish(String reason) { return J.o("choices", J.arr(J.o("index", 0, "delta", new JSONObject(), "finish_reason", reason))).toString(); }
     static String usage(int in, int out) { return J.o("choices", new JSONArray(), "usage", J.o("prompt_tokens", in, "completion_tokens", out)).toString(); }
 
-    static final List<JSONObject> sarvamRequests = new CopyOnWriteArrayList<>();
-    static final List<String> sarvamRawBodies = new CopyOnWriteArrayList<>();
+    static final List<String> asrRawBodies = new CopyOnWriteArrayList<>();
+    static final List<String> asrAuthHeaders = new CopyOnWriteArrayList<>();
 
     static void startServer() throws Exception {
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        s.createContext("/sarvam/", ex -> {
-            String path = ex.getRequestURI().getPath();
-            String apiKey = ex.getRequestHeaders().getFirst("api-subscription-key");
+        s.createContext("/v1/asr/transcribe", ex -> {
+            asrAuthHeaders.add(String.valueOf(ex.getRequestHeaders().getFirst("Authorization")));
             byte[] in = ex.getRequestBody().readAllBytes();
-            String raw = new String(in, StandardCharsets.UTF_8);
-            sarvamRawBodies.add(path + " [key=" + apiKey + "] " + raw);
-            JSONObject out;
-            if (path.endsWith("/speech-to-text")) {
-                out = J.o("request_id", "stt_1", "transcript", "Mummy ko WhatsApp pe bolo main pahunch gaya", "language_code", "hi-IN");
-            } else if (path.endsWith("/text-to-speech")) {
-                sarvamRequests.add(new JSONObject(raw));
-                byte[] wav = SarvamClient.buildWav(new short[]{0, 1200, -1200, 400}, 4, 22050);
-                String b64 = java.util.Base64.getEncoder().encodeToString(wav);
-                out = J.o("request_id", "tts_1", "audios", J.arr(b64));
-            } else if (path.endsWith("/translate")) {
-                JSONObject req = new JSONObject(raw);
-                sarvamRequests.add(req);
-                out = J.o("request_id", "tr_1", "translated_text", "हाँ जी, मैं 10 मिनट में पहुँच रहा हूँ।", "source_language_code", "en-IN");
-            } else if (path.endsWith("/chat/completions")) {
-                JSONObject req = new JSONObject(raw);
-                sarvamRequests.add(req);
-                out = J.o("choices", J.arr(J.o("message", J.o("role", "assistant", "content", "ਹਾਂ ਜੀ, ਮੈਂ ਘਰ ਪਹੁੰਚ ਗਿਆ ਹਾਂ।"))));
-            } else {
-                out = J.o("error", "unknown endpoint");
+            String raw = new String(in, StandardCharsets.ISO_8859_1);
+            asrRawBodies.add(raw);
+            Reply r;
+            synchronized (replies) { r = replies.poll(); }
+            if (r == null) {
+                r = new Reply(200, "application/json",
+                        J.o("model", "muse-voice-transcribe-1.0",
+                            "transcript", "Mummy ko WhatsApp pe bolo main 10 minute mein pahunch gaya",
+                            "turns", J.arr(J.o("speaker", "A", "transcript", "Mummy ko WhatsApp pe bolo main 10 minute mein pahunch gaya"))).toString());
             }
-            byte[] b = out.toString().getBytes(StandardCharsets.UTF_8);
-            ex.getResponseHeaders().set("Content-Type", "application/json");
-            ex.sendResponseHeaders(200, b.length);
+            byte[] b = r.body.getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", r.type);
+            ex.sendResponseHeaders(r.status, b.length);
             OutputStream os = ex.getResponseBody();
             os.write(b);
             os.close();
@@ -97,7 +86,7 @@ public class AgentTest {
             synchronized (replies) { r = replies.poll(); }
             if (ex.getRequestURI().getPath().endsWith("/models") && (r == null || !r.type.contains("json"))) {
                 if (r != null) synchronized (replies) { replies.addFirst(r); }
-                r = new Reply(200, "application/json", J.o("data", J.arr(J.o("id", "muse-spark-1.3"), J.o("id", "muse-spark-1.4"), J.o("id", "muse-wonder-1.0"), J.o("id", "muse-wonder-full-1.0"))).toString());
+                r = new Reply(200, "application/json", J.o("data", J.arr(J.o("id", "muse-spark-1.3"), J.o("id", "muse-spark-1.4"), J.o("id", "muse-wonder-1.0"), J.o("id", "muse-wonder-full-1.0"), J.o("id", "muse-voice-transcribe-1.0"))).toString());
             }
             if (r == null) r = new Reply(500, "application/json", "{\"error\":{\"message\":\"no scripted reply\"}}");
             byte[] b = r.body.getBytes(StandardCharsets.UTF_8);
@@ -360,48 +349,76 @@ public class AgentTest {
                         && "hi-IN".equals(TurnTaking.detectLanguageHint("Mummy ko bolo main ghar aa raha hoon", "en-IN"))
                         && "en-IN".equals(TurnTaking.detectLanguageHint("Set an alarm for seven thirty", "en-IN")), "");
 
-        System.out.println("19. Sarvam AI client (Saaras v4 STT, Bulbul v3 TTS WAV, Mayura & sarvam-translate)");
-        String sarvamBase = "http://127.0.0.1:" + port + "/sarvam";
-        SarvamClient sc = new SarvamClient(sarvamBase, "sk-sarvam-test");
-        byte[] sampleWav = SarvamClient.buildWav(new short[]{100, -100, 250, -250}, 4, 16000);
-        SarvamClient.WavData parsedWav = SarvamClient.parseWav(sampleWav);
+        System.out.println("19. Meta Muse Voice Transcribe (muse-voice-transcribe-1.0) & AudioUtil");
+        byte[] sampleWav = AudioUtil.buildWav(new short[]{100, -100, 250, -250}, 4, 16000);
+        AudioUtil.WavData parsedWav = AudioUtil.parseWav(sampleWav);
         check("WAV encoder/decoder round-trip", parsedWav != null && parsedWav.sampleRate == 16000 && parsedWav.pcm.length == 8, "");
 
-        SarvamClient.SttResult stt = sc.transcribe(sampleWav, "unknown", "codemix");
-        check("Saaras v4 STT transcript & detected language",
-                "hi-IN".equals(stt.languageCode) && stt.transcript.contains("Mummy ko WhatsApp"), stt.transcript);
-        check("Saaras v4 multipart sent model=saaras:v4 & mode=codemix & api-subscription-key",
-                sarvamRawBodies.get(0).contains("saaras:v4") && sarvamRawBodies.get(0).contains("codemix")
-                        && sarvamRawBodies.get(0).contains("key=sk-sarvam-test"), "");
-
-        sarvamRequests.clear();
-        byte[] ttsWav = sc.synthesize("Namaste ji!", "hi-IN", "simran", 1.05);
-        SarvamClient.WavData ttsPcm = SarvamClient.parseWav(ttsWav);
-        check("Bulbul v3 TTS returns valid 22050Hz WAV bytes",
-                ttsPcm != null && ttsPcm.sampleRate == 22050 && sarvamRequests.get(0).optString("model").equals("bulbul:v3")
-                        && sarvamRequests.get(0).optString("speaker").equals("simran"), "");
-        List<String> split = SarvamClient.splitSentences("हाँ जी, स्विगी चेक कर लिया है। आपका ऑर्डर Rs. 450 का है और 8 मिनट में पहुँच जाएगा!");
+        List<String> split = AudioUtil.splitSentences("हाँ जी, स्विगी चेक कर लिया है। आपका ऑर्डर Rs. 450 का है और 8 मिनट में पहुँच जाएगा!");
         check("splitSentences respects Devanagari danda without splitting Rs. 450", split.size() == 2, split.toString());
 
-        sarvamRequests.clear();
-        SarvamClient.TranslateResult tr1 = sc.translate("I am reaching in 10 minutes", "en-IN", "Hindi", "code-mixed");
-        check("code-mixed Hindi routes to mayura:v1",
-                "mayura:v1".equals(tr1.model) && "code-mixed".equals(sarvamRequests.get(0).optString("mode"))
-                        && "hi-IN".equals(sarvamRequests.get(0).optString("target_language_code")), sarvamRequests.get(0).toString());
+        check("language normalization & Muse languageBias",
+                "hi-IN".equals(AudioUtil.normalizeLanguage("Hindi", "en-IN"))
+                        && "od-IN".equals(AudioUtil.normalizeLanguage("or-IN", "en-IN"))
+                        && AudioUtil.languageBiasFor("pa-IN").equals(Arrays.asList("Punjabi", "English"))
+                        && AudioUtil.languageBiasFor("").equals(Arrays.asList("English", "Hindi")),
+                AudioUtil.languageBiasFor("pa-IN").toString());
 
-        sarvamRequests.clear();
-        SarvamClient.TranslateResult tr2 = sc.translate("Official notice for passengers", "en-IN", "Assamese", "formal");
-        check("22-language Assamese routes to sarvam-translate:v1",
-                "sarvam-translate:v1".equals(tr2.model) && "as-IN".equals(sarvamRequests.get(0).optString("target_language_code")), sarvamRequests.get(0).toString());
+        check("Agent.pickModel discovers muse-voice-transcribe-1.0",
+                "muse-voice-transcribe-1.0".equals(Agent.pickModel(
+                        Arrays.asList("muse-spark-1.3", "muse-wonder-1.0", "muse-voice-transcribe-1.0"), "voice")), "");
 
-        sarvamRequests.clear();
-        SarvamClient ow = new SarvamClient("", "", sarvamBase, "hf_test", SarvamClient.HF_MODEL_ID);
-        SarvamClient.TranslateResult tr3 = ow.translate("I have reached home.", "en-IN", "pa-IN", "openweights");
-        check("open-weights sarvamai/sarvam-translate sends official Gemma-3 system prompt",
-                !tr3.text.isEmpty()
-                        && sarvamRequests.get(0).optString("model").equals("sarvamai/sarvam-translate")
-                        && sarvamRequests.get(0).toString().contains("Translate the following sentence into Punjabi."),
-                sarvamRequests.get(0).toString());
+        MetaClient mc = new MetaClient("http://127.0.0.1:" + port + "/v1", "meta-test-key-123");
+        asrRawBodies.clear();
+        asrAuthHeaders.clear();
+        MetaClient.TranscribeResult asr1 = mc.transcribe(
+                sampleWav,
+                MetaClient.DEFAULT_VOICE_MODEL,
+                AudioUtil.languageBiasFor("hi-IN"),
+                Arrays.asList("WhatsApp", "Swiggy")
+        );
+        check("Muse Voice Transcribe parses transcript & model",
+                asr1.transcript.contains("Mummy ko WhatsApp") && "muse-voice-transcribe-1.0".equals(asr1.model),
+                asr1.transcript);
+        check("Muse Voice multipart sends Bearer key, request JSON part & RIFF WAV audio part",
+                "Bearer meta-test-key-123".equals(asrAuthHeaders.get(0))
+                        && asrRawBodies.get(0).contains("name=\"request\"")
+                        && asrRawBodies.get(0).contains("\"muse-voice-transcribe-1.0\"")
+                        && asrRawBodies.get(0).contains("\"PUSH_TO_TALK\"")
+                        && asrRawBodies.get(0).contains("\"Hindi\"")
+                        && asrRawBodies.get(0).contains("name=\"audio\"; filename=\"speech.wav\"")
+                        && asrRawBodies.get(0).contains("RIFF"),
+                "");
+
+        replies.add(new Reply(200, "application/json",
+                J.o("turns", J.arr(
+                        J.o("speaker", "A", "transcript", "Open YouTube Music"),
+                        J.o("speaker", "A", "transcript", "and play Arijit Singh")
+                )).toString()));
+        MetaClient.TranscribeResult asrTurns = mc.transcribe(sampleWav, null, null, null);
+        check("Muse Voice Transcribe joins multi-turn array when top-level transcript omitted",
+                "Open YouTube Music and play Arijit Singh".equals(asrTurns.transcript) && asrTurns.turns.size() == 2,
+                asrTurns.transcript);
+
+        asrRawBodies.clear();
+        replies.add(new Reply(400, "application/json", "{\"error\":{\"message\":\"Unknown field keywords\"}}"));
+        replies.add(new Reply(200, "application/json", "{\"transcript\":\"Fallback without optional hints\"}"));
+        MetaClient.TranscribeResult asrRetry = mc.transcribe(sampleWav, null, Arrays.asList("English", "Hindi"), Arrays.asList("WhatsApp"));
+        check("Muse Voice Transcribe drops optional hints & retries once on HTTP 400",
+                "Fallback without optional hints".equals(asrRetry.transcript)
+                        && asrRawBodies.size() == 2
+                        && !asrRawBodies.get(1).contains("keywords"),
+                asrRawBodies.size() + "");
+
+        replies.add(new Reply(401, "application/json", "{\"error\":{\"code\":\"invalid_api_key\",\"message\":\"Invalid key\"}}"));
+        boolean gotAuthErr = false;
+        try {
+            mc.transcribe(sampleWav, null, null, null);
+        } catch (MetaClient.ApiException ae) {
+            gotAuthErr = "auth".equals(ae.code);
+        }
+        check("Muse Voice Transcribe classifies HTTP 401 as auth error", gotAuthErr, "");
+
         check("Tools exposes translate_text as READ_ONLY valid tool",
                 Tools.READ_ONLY.contains("translate_text")
                         && Tools.validate("translate_text", J.o("text", "Hello", "target_language", "hi-IN")) == null, "");

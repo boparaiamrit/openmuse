@@ -24,34 +24,56 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.webkit.WebView;
 
+import com.navree.openmuse.core.AudioUtil;
 import com.navree.openmuse.core.J;
-import com.navree.openmuse.core.SarvamClient;
+import com.navree.openmuse.core.MetaClient;
 import com.navree.openmuse.core.TurnTaking;
 
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Human & Indian speech recognition, prosodic turn-taking, natural TTS, and
- * hardware-AEC live barge-in for chat dictation, hands-free Voice Mode, and
- * the side-button Digital Assistant.
+ * Human & Indian speech recognition, prosodic turn-taking, on-device studio
+ * neural TTS, and hardware-AEC live barge-in for chat dictation, hands-free
+ * Voice Mode, and the side-button Digital Assistant.
  *
- * Supports:
- *   1. Sarvam AI Saaras v4 STT (Hinglish codemix, native Indic, instant speech-to-English)
- *      with mid-thought pause holding ("...aur", "...matlab", "...umm") via TurnTaking.
- *   2. Sarvam AI Bulbul v3 sentence-pipelined Indian TTS via low-latency AudioTrack.
- *   3. Seamless zero-key fallback to Android Platform Speech & Indian-locale TextToSpeech.
- *   4. Hardware AcousticEchoCanceler barge-in ("stop for me" as soon as you speak over it).
+ * Architecture:
+ *   1. Speech Recognition (ASR): Meta's official Muse Voice Transcribe
+ *      (muse-voice-transcribe-1.0 on https://api.meta.ai/v1/asr/transcribe)
+ *      using the user's existing META_API_KEY — paired with TurnTaking prosody
+ *      (humming filter, mid-thought pause holding, "ek minute" 25s hold,
+ *      "ruko / bas karo" instant stop) + automatic fallback to Android Speech.
+ *   2. Spoken Voice Output (TTS): 100% offline Studio Neural TTS via sherpa-onnx
+ *      (Kokoro-82M Multilingual Hindi & English + 20 MB Piper Indian packs —
+ *      zero API key!) streamed sentence-by-sentence into float32 AudioTrack,
+ *      falling back to Indian-locale Android TextToSpeech only before a pack
+ *      is downloaded.
+ *   3. Hardware AcousticEchoCanceler barge-in ("stop for me" in <20 ms as soon
+ *      as you speak over OpenMuse).
  */
 public class Voice {
     static final int REQ_MIC = 9;
     private static final int SR_HZ = 16000;
     private static final int FRAME_SAMPLES = 1600; // 100 ms @ 16 kHz
     private static final Handler main = new Handler(Looper.getMainLooper());
+
+    private static final List<String> DEFAULT_VOICE_KEYWORDS = Collections.unmodifiableList(Arrays.asList(
+            "OpenMuse", "WhatsApp", "YouTube Music", "Spotify", "Swiggy", "Zomato",
+            "Blinkit", "Zepto", "Flipkart", "GPay", "PhonePe", "Paytm", "Uber", "Ola", "Rapido", "IRCTC"
+    ));
+
+    /** Set if a key returns 404/403 on /asr/transcribe in auto mode so subsequent turns use Platform Speech without delay. */
+    private static volatile boolean museAsrUnavailable;
+
+    static void resetMuseAsrFlag() {
+        museAsrUnavailable = false;
+    }
 
     private final Host host;
     private final WebView web;
@@ -64,12 +86,12 @@ public class Voice {
     private String lastLang = "";
     private volatile String lastDetectedLang = "";
 
-    // Sarvam AudioRecord state
+    // Muse Voice AudioRecord state
     private final AtomicInteger recGen = new AtomicInteger(0);
-    private volatile boolean sarvamRecording;
-    private volatile boolean sarvamStopRequested;
+    private volatile boolean museRecording;
+    private volatile boolean museStopRequested;
 
-    // TTS & AudioTrack + Barge-in state
+    // Neural TTS & AudioTrack + Barge-in state
     private final AtomicInteger speakGen = new AtomicInteger(0);
     private volatile AudioTrack activeTrack;
     private TextToSpeech tts;
@@ -80,7 +102,7 @@ public class Voice {
 
     private final Runnable startupWatchdog = new Runnable() {
         @Override public void run() {
-            if (!activeTurn || heardAnything || sarvamRecording) return;
+            if (!activeTurn || heardAnything || museRecording) return;
             AppLog.i("voice: recognizer did not respond in time; trying fallback");
             tryFallbackOrFail(SpeechRecognizer.ERROR_CLIENT);
         }
@@ -117,24 +139,20 @@ public class Voice {
 
     boolean available() {
         Context c = host.context();
-        return !Prefs.sarvamKey(c).isEmpty() || SarvamLocalGpu.get(c).isAudioCapableReady() || Recognizers.available(c);
+        return !Prefs.apiKey(c).isEmpty() || LocalGpuEngine.get(c).isAudioCapableReady() || Recognizers.available(c);
     }
 
-    private boolean shouldUseSarvamAudio(boolean offline) {
+    private boolean shouldUseMuseAudio(boolean offline) {
         Context c = host.context();
         String eng = Prefs.voiceEngine(c);
-        if ("local-gpu".equals(eng) && SarvamLocalGpu.get(c).isAudioCapableReady()) return true;
-        if (offline) return false;
-        if ("phone".equals(eng) || "device".equals(eng)) return false;
-        if ("auto".equals(eng) && Prefs.sarvamKey(c).isEmpty() && SarvamLocalGpu.get(c).isAudioCapableReady()) return true;
-        return !Prefs.sarvamKey(c).isEmpty();
-    }
-
-    private boolean shouldUseSarvamTts() {
-        Context c = host.context();
-        String eng = Prefs.voiceEngine(c);
-        if ("phone".equals(eng) || "device".equals(eng) || "local-gpu".equals(eng)) return false;
-        return !Prefs.sarvamKey(c).isEmpty();
+        if ("local-gpu".equals(eng) && LocalGpuEngine.get(c).isAudioCapableReady()) return true;
+        if (offline || "phone".equals(eng) || "device".equals(eng)) return false;
+        if ("muse".equals(eng)) return !Prefs.apiKey(c).isEmpty();
+        if ("auto".equals(eng)) {
+            if (!Prefs.apiKey(c).isEmpty() && !museAsrUnavailable) return true;
+            return LocalGpuEngine.get(c).isAudioCapableReady();
+        }
+        return false;
     }
 
     private static String defaultIndianLocale() {
@@ -189,8 +207,8 @@ public class Voice {
         main.removeCallbacks(startupWatchdog);
         stopSpeakingInternal(false);
         recGen.incrementAndGet();
-        sarvamRecording = false;
-        sarvamStopRequested = false;
+        museRecording = false;
+        museStopRequested = false;
         followupTurn = followup;
 
         if (!hasMic()) {
@@ -203,11 +221,10 @@ public class Voice {
         if (offline && !Recognizers.offlineAvailable(c)) offline = false;
 
         lastLang = lang == null ? "" : lang.trim();
-        if (shouldUseSarvamAudio(offline)) {
-            startSarvamRecorder(lastLang, followup);
+        if (shouldUseMuseAudio(offline)) {
+            startMuseRecorder(lastLang, followup);
             return;
         }
-        // In local-gpu mode without a multimodal audio .task, pair on-device speech with Local GPU instant translation
         if ("local-gpu".equals(Prefs.voiceEngine(c)) && Recognizers.offlineAvailable(c)) {
             offline = true;
         }
@@ -219,25 +236,25 @@ public class Voice {
         startWithRecognizer(offline, 0);
     }
 
-    // ------------------------------------------------- Sarvam Saaras v4 STT
+    // ----------------------------- Meta Muse Voice Transcribe (muse-voice-transcribe-1.0)
 
-    private void startSarvamRecorder(final String lang, final boolean followup) {
+    private void startMuseRecorder(final String lang, final boolean followup) {
         final int myGen = recGen.incrementAndGet();
         final Context appCtx = host.context().getApplicationContext();
         focus(true);
         activeTurn = true;
         heardAnything = true;
-        sarvamRecording = true;
-        sarvamStopRequested = false;
+        museRecording = true;
+        museStopRequested = false;
 
         new Thread(new Runnable() {
             @Override public void run() {
-                runSarvamLoop(myGen, appCtx, lang, followup);
+                runMuseAudioLoop(myGen, appCtx, lang, followup);
             }
-        }, "openmuse-sarvam-stt").start();
+        }, "openmuse-muse-asr").start();
     }
 
-    private void runSarvamLoop(final int myGen, final Context appCtx, final String lang, final boolean followup) {
+    private void runMuseAudioLoop(final int myGen, final Context appCtx, final String lang, final boolean followup) {
         int minBuf = AudioRecord.getMinBufferSize(SR_HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
         int bufBytes = Math.max(minBuf > 0 ? minBuf : FRAME_SAMPLES * 4, FRAME_SAMPLES * 6);
         AudioRecord ar = null;
@@ -246,8 +263,8 @@ public class Voice {
             ar = createAudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, bufBytes);
             if (ar == null) ar = createAudioRecord(MediaRecorder.AudioSource.MIC, bufBytes);
             if (ar == null) {
-                sarvamRecording = false;
-                fallbackFromSarvam(myGen);
+                museRecording = false;
+                fallbackFromMuse(myGen);
                 return;
             }
             try {
@@ -259,22 +276,24 @@ public class Voice {
 
             ar.startRecording();
             if (ar.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                sarvamRecording = false;
-                fallbackFromSarvam(myGen);
+                museRecording = false;
+                fallbackFromMuse(myGen);
                 return;
             }
             emit("ready", null, null);
 
-            final SarvamClient client = Prefs.sarvamClient(appCtx);
-            final String mode = Prefs.sarvamMode(appCtx);
-            final String sttLang = lang.isEmpty() ? "unknown" : SarvamClient.normalizeLanguage(lang, "unknown");
+            final String apiKey = Prefs.apiKey(appCtx);
+            final MetaClient client = new MetaClient(Prefs.baseUrl(appCtx), apiKey);
+            final String voiceModel = Prefs.voiceModelId(appCtx);
+            final String mode = Prefs.voiceMode(appCtx);
+            final List<String> langBias = AudioUtil.languageBiasFor(lang);
 
             short[] frame = new short[FRAME_SAMPLES];
             // 300 ms pre-roll ring buffer (3 frames) so initial consonants are never clipped
             short[][] preRoll = new short[3][FRAME_SAMPLES];
             int preIdx = 0, preCount = 0;
 
-            short[] segment = new short[SR_HZ * 24]; // up to 24s per Saaras chunk
+            short[] segment = new short[SR_HZ * 24]; // up to 24s per utterance chunk
             int segLen = 0;
 
             double floorRms = 180.0;
@@ -313,7 +332,6 @@ public class Voice {
                             quietStreak = 0;
                             holdDeadline = 0L;
                             segLen = 0;
-                            // Prepend pre-roll frames
                             int startSlot = (preIdx - preCount + preRoll.length) % preRoll.length;
                             for (int p = 0; p < preCount; p++) {
                                 short[] pf = preRoll[(startSlot + p) % preRoll.length];
@@ -338,43 +356,58 @@ public class Voice {
 
                 long now = System.currentTimeMillis();
                 int pauseFrames = followup && accumulated.isEmpty() ? 7 : 9; // 700ms followup, 900ms normal
-                boolean chunkReady = inSpeech && (sarvamStopRequested || quietStreak >= pauseFrames || segLen >= SR_HZ * 22);
+                boolean chunkReady = inSpeech && (museStopRequested || quietStreak >= pauseFrames || segLen >= SR_HZ * 22);
 
                 if (chunkReady && segLen > FRAME_SAMPLES * 2) {
-                    byte[] wav = SarvamClient.buildWav(segment, segLen, SR_HZ);
+                    byte[] wav = AudioUtil.buildWav(segment, segLen, SR_HZ);
                     inSpeech = false;
                     loudStreak = 0;
                     quietStreak = 0;
                     segLen = 0;
 
-                    SarvamClient.SttResult res;
+                    String piece;
                     try {
-                        boolean useLocalAudioGpu = ("local-gpu".equals(Prefs.voiceEngine(appCtx)) || !client.hasKey())
-                                && SarvamLocalGpu.get(appCtx).isAudioCapableReady();
+                        String eng = Prefs.voiceEngine(appCtx);
+                        boolean useLocalAudioGpu = ("local-gpu".equals(eng) || apiKey.isEmpty())
+                                && LocalGpuEngine.get(appCtx).isAudioCapableReady();
                         if (useLocalAudioGpu) {
-                            res = SarvamLocalGpu.get(appCtx).transcribeAudioOnGpu(wav, sttLang, mode);
+                            piece = LocalGpuEngine.get(appCtx).transcribeAudioOnGpu(wav, mode);
                         } else {
-                            res = client.transcribe(wav, sttLang, mode);
+                            MetaClient.TranscribeResult tr = client.transcribe(wav, voiceModel, langBias, DEFAULT_VOICE_KEYWORDS);
+                            piece = tr.transcript;
                         }
-                    } catch (Exception e) {
-                        AppLog.i("sarvam stt error: " + e.getMessage());
+                    } catch (MetaClient.ApiException ae) {
+                        AppLog.i("muse asr error (" + ae.code + "): " + ae.getMessage());
+                        if ("auto".equals(Prefs.voiceEngine(appCtx)) && ("not_found".equals(ae.code) || ae.status == 403 || ae.status == 404)) {
+                            museAsrUnavailable = true;
+                        }
                         if (!accumulated.isEmpty()) {
-                            finishSarvamTurn(myGen, accumulated, lastDetectedLang, "complete_turn");
+                            finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
                             return;
                         }
-                        sarvamRecording = false;
-                        fallbackFromSarvam(myGen);
+                        museRecording = false;
+                        fallbackFromMuse(myGen);
+                        return;
+                    } catch (Exception e) {
+                        AppLog.i("muse asr error: " + e.getMessage());
+                        if (!accumulated.isEmpty()) {
+                            finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
+                            return;
+                        }
+                        museRecording = false;
+                        fallbackFromMuse(myGen);
                         return;
                     }
                     if (recGen.get() != myGen) return;
-                    if (!res.languageCode.isEmpty()) lastDetectedLang = res.languageCode;
 
-                    String piece = res.transcript;
                     String fbLang = !lastDetectedLang.isEmpty() ? lastDetectedLang : (lang.isEmpty() ? defaultIndianLocale() : lang);
+                    String det = TurnTaking.detectLanguageHint(piece, fbLang);
+                    if (!det.isEmpty()) lastDetectedLang = det;
+
                     if (!accumulated.isEmpty() && !piece.isEmpty()) {
-                        TurnTaking.Analysis pieceA = TurnTaking.analyze(piece, followup, fbLang);
+                        TurnTaking.Analysis pieceA = TurnTaking.analyze(piece, followup, det);
                         if (pieceA.intent == TurnTaking.Intent.STOP_NOW || pieceA.intent == TurnTaking.Intent.END_CONVERSATION) {
-                            finishSarvamTurn(myGen, pieceA.cleaned, pieceA.languageHint, pieceA.intent.name().toLowerCase(Locale.ROOT));
+                            finishMuseTurn(myGen, appCtx, pieceA.cleaned, pieceA.languageHint, pieceA.intent.name().toLowerCase(Locale.ROOT), mode);
                             return;
                         }
                         if (pieceA.intent == TurnTaking.Intent.WAIT_FOR_ME) {
@@ -385,12 +418,11 @@ public class Voice {
                         }
                     }
                     String joined = accumulated.isEmpty() ? piece : (piece.isEmpty() ? accumulated : accumulated + " " + piece);
-                    TurnTaking.Analysis a = TurnTaking.analyze(joined, followup, fbLang);
+                    TurnTaking.Analysis a = TurnTaking.analyze(joined, followup, det);
 
-                    if (a.intent == TurnTaking.Intent.HUM_ONLY && !sarvamStopRequested) {
-                        // User only hummed ("umm…", "hmm…"): stay patiently listening!
+                    if (a.intent == TurnTaking.Intent.HUM_ONLY && !museStopRequested) {
                         if (followup && now - turnStarted > 5000L) {
-                            finishSarvamSilence(myGen);
+                            finishMuseSilence(myGen);
                             return;
                         }
                         emitJson(J.o("type", "partial", "text", accumulated, "holding", true, "reason", "hum"));
@@ -398,8 +430,7 @@ public class Voice {
                         continue;
                     }
 
-                    if (a.intent == TurnTaking.Intent.HOLD_TURN && !sarvamStopRequested && holdCount < 2) {
-                        // Mid-thought hesitation ("Open WhatsApp aur…", "mera matlab…"): hold the turn!
+                    if (a.intent == TurnTaking.Intent.HOLD_TURN && !museStopRequested && holdCount < 2) {
                         holdCount++;
                         accumulated = a.cleaned;
                         holdDeadline = System.currentTimeMillis() + 4200L;
@@ -408,41 +439,38 @@ public class Voice {
                         continue;
                     }
 
-                    finishSarvamTurn(myGen, a.cleaned, a.languageHint, a.intent.name().toLowerCase(Locale.ROOT));
+                    finishMuseTurn(myGen, appCtx, a.cleaned, a.languageHint, a.intent.name().toLowerCase(Locale.ROOT), mode);
                     return;
                 }
 
-                // User tapped stop after a held partial with no new speech frames
-                if (sarvamStopRequested && !inSpeech) {
+                if (museStopRequested && !inSpeech) {
                     if (!accumulated.isEmpty()) {
-                        finishSarvamTurn(myGen, accumulated, lastDetectedLang, "complete_turn");
+                        finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
                     } else {
-                        finishSarvamSilence(myGen);
+                        finishMuseSilence(myGen);
                     }
                     return;
                 }
 
-                // Held mid-thought clause timed out with no continuation -> deliver what we heard cleanly
                 if (holdDeadline > 0 && !inSpeech && now >= holdDeadline) {
-                    finishSarvamTurn(myGen, accumulated, lastDetectedLang, "complete_turn");
+                    finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
                     return;
                 }
 
-                // Overall turn timeout with no speech
                 if (!inSpeech && now - turnStarted >= maxTurnMs) {
                     if (!accumulated.isEmpty()) {
-                        finishSarvamTurn(myGen, accumulated, lastDetectedLang, "complete_turn");
+                        finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
                     } else {
-                        finishSarvamSilence(myGen);
+                        finishMuseSilence(myGen);
                     }
                     return;
                 }
             }
         } catch (Throwable t) {
-            AppLog.i("sarvam recorder: " + t);
-            if (recGen.get() == myGen) fallbackFromSarvam(myGen);
+            AppLog.i("muse recorder: " + t);
+            if (recGen.get() == myGen) fallbackFromMuse(myGen);
         } finally {
-            sarvamRecording = false;
+            museRecording = false;
             if (ns != null) { try { ns.release(); } catch (Exception ignored) {} }
             if (ar != null) {
                 try { ar.stop(); } catch (Exception ignored) {}
@@ -451,29 +479,41 @@ public class Voice {
         }
     }
 
-    private void finishSarvamTurn(int myGen, String text, String langHint, String intentName) {
+    private void finishMuseTurn(int myGen, Context appCtx, String text, String langHint, String intentName, String mode) {
         if (recGen.get() != myGen) return;
+        String finalOut = text == null ? "" : text.trim();
+        String outLang = langHint == null ? "" : langHint;
+        boolean gpuTr = false;
+        if ("complete_turn".equals(intentName) && !finalOut.isEmpty()
+                && "translate".equals(mode) && !"en-IN".equals(outLang)
+                && LocalGpuEngine.get(appCtx).isReady()) {
+            try {
+                finalOut = LocalGpuEngine.get(appCtx).translate(finalOut, outLang, "en-IN", "colloquial").text;
+                outLang = "en-IN";
+                gpuTr = true;
+            } catch (Exception ignored) {}
+        }
         activeTurn = false;
-        sarvamRecording = false;
+        museRecording = false;
         release();
-        emitJson(J.o("type", "final", "text", text == null ? "" : text.trim(),
-                "lang", langHint == null ? "" : langHint, "intent", intentName));
+        emitJson(J.o("type", "final", "text", finalOut, "cleaned", finalOut,
+                "lang", outLang, "intent", intentName, "gpuTranslated", gpuTr));
     }
 
-    private void finishSarvamSilence(int myGen) {
+    private void finishMuseSilence(int myGen) {
         if (recGen.get() != myGen) return;
         activeTurn = false;
-        sarvamRecording = false;
+        museRecording = false;
         release();
         emit("error", "error", "6");
     }
 
-    private void fallbackFromSarvam(final int myGen) {
+    private void fallbackFromMuse(final int myGen) {
         host.runOnUi(new Runnable() {
             @Override public void run() {
                 if (recGen.get() != myGen) return;
                 if (Recognizers.available(host.context())) {
-                    AppLog.i("voice: falling back from Sarvam STT to platform recognizer");
+                    AppLog.i("voice: falling back from Muse Voice ASR to platform recognizer");
                     candidateIdx = 0;
                     startWithRecognizer(false, 0);
                 } else {
@@ -567,15 +607,15 @@ public class Voice {
                     final Context appCtx = host.context().getApplicationContext();
                     boolean wantInstantGpuTranslate = a.intent == TurnTaking.Intent.COMPLETE_TURN
                             && !a.cleaned.isEmpty()
-                            && "translate".equals(Prefs.sarvamMode(appCtx))
+                            && "translate".equals(Prefs.voiceMode(appCtx))
                             && !"en-IN".equals(det)
-                            && SarvamLocalGpu.get(appCtx).isReady();
+                            && LocalGpuEngine.get(appCtx).isReady();
                     if (wantInstantGpuTranslate) {
                         new Thread(new Runnable() {
                             @Override public void run() {
                                 String out = a.cleaned;
                                 try {
-                                    out = SarvamLocalGpu.get(appCtx).translate(a.cleaned, det, "en-IN", "colloquial").text;
+                                    out = LocalGpuEngine.get(appCtx).translate(a.cleaned, det, "en-IN", "colloquial").text;
                                 } catch (Exception ignored) {}
                                 emitJson(J.o("type", "final", "text", out, "cleaned", out, "lang", "en-IN",
                                         "intent", "complete_turn", "gpuTranslated", true));
@@ -599,7 +639,6 @@ public class Voice {
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
         i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, host.context().getPackageName());
-        // Generous recognizer silence bounds so client-side TurnTaking controls mid-thought pauses
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3400);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2600);
         String recogLang = lastLang.length() > 0 ? lastLang : defaultIndianLocale();
@@ -644,8 +683,8 @@ public class Voice {
 
     void stop() {
         main.removeCallbacks(startupWatchdog);
-        if (sarvamRecording) {
-            sarvamStopRequested = true;
+        if (museRecording) {
+            museStopRequested = true;
             return;
         }
         if (rec != null) {
@@ -656,8 +695,8 @@ public class Voice {
     void cancel() {
         main.removeCallbacks(startupWatchdog);
         recGen.incrementAndGet();
-        sarvamRecording = false;
-        sarvamStopRequested = false;
+        museRecording = false;
+        museStopRequested = false;
         activeTurn = false;
         if (rec != null) {
             try { rec.cancel(); } catch (Exception ignored) {}
@@ -671,7 +710,7 @@ public class Voice {
         return r != null && !r.isEmpty() ? r.get(0) : "";
     }
 
-    // ----------------------------------- Sarvam Bulbul v3 TTS + Barge-In
+    // ------------------- On-Device Kokoro-82M / Piper Neural TTS + Barge-In
 
     void speak(final String text, final String lang) {
         speakWithOptions(text, lang, null);
@@ -694,28 +733,28 @@ public class Voice {
         final Context c = host.context().getApplicationContext();
         final String fallbackLang = !lastDetectedLang.isEmpty() ? lastDetectedLang : defaultIndianLocale();
         final String targetLang = (lang != null && !lang.trim().isEmpty())
-                ? SarvamClient.normalizeLanguage(lang, fallbackLang)
+                ? AudioUtil.normalizeLanguage(lang, fallbackLang)
                 : TurnTaking.detectLanguageHint(text, fallbackLang);
 
-        if (shouldUseSarvamTts() || (speakerOverride != null && !Prefs.sarvamKey(c).isEmpty())) {
+        if (NeuralTts.get(c).isReady()) {
             final String speaker = (speakerOverride != null && !speakerOverride.trim().isEmpty())
-                    ? SarvamClient.normalizeSpeaker(speakerOverride)
-                    : Prefs.sarvamSpeaker(c);
-            final float pace = Prefs.sarvamPace(c);
+                    ? NeuralTts.normalizeSpeaker(speakerOverride)
+                    : Prefs.neuralSpeaker(c);
+            final float pace = Prefs.voicePace(c);
             new Thread(new Runnable() {
                 @Override public void run() {
-                    runSarvamTts(myGen, c, text, targetLang, speaker, pace);
+                    runNeuralTts(myGen, c, text, targetLang, speaker, pace);
                 }
-            }, "openmuse-sarvam-tts").start();
+            }, "openmuse-neural-tts").start();
             return;
         }
         speakPlatformOnUi(myGen, text, targetLang);
     }
 
-    private void runSarvamTts(final int myGen, final Context c, final String text,
+    private void runNeuralTts(final int myGen, final Context c, final String text,
                               final String targetLang, final String speaker, final float pace) {
-        final SarvamClient client = Prefs.sarvamClient(c);
-        final List<String> sentences = SarvamClient.splitSentences(text);
+        final NeuralTts neural = NeuralTts.get(c);
+        final List<String> sentences = AudioUtil.splitSentences(text);
         if (sentences.isEmpty()) {
             if (speakGen.get() == myGen) emit("tts-done", null, null);
             return;
@@ -723,45 +762,39 @@ public class Voice {
 
         // Prefetch lookahead holder so Sentence N+1 synthesizes while Sentence N is playing
         final Object lock = new Object();
-        final byte[][] prefetched = new byte[sentences.size()][];
+        final NeuralTts.AudioSlice[] prefetched = new NeuralTts.AudioSlice[sentences.size()];
         final Throwable[] errors = new Throwable[sentences.size()];
         final boolean[] done = new boolean[sentences.size()];
 
         for (int idx = 0; idx < sentences.size(); idx++) {
             final int slot = idx;
-            if (slot <= 1) startSynthWorker(myGen, client, sentences.get(slot), targetLang, speaker, pace, lock, prefetched, errors, done, slot);
+            if (slot <= 1) startNeuralWorker(myGen, neural, sentences.get(slot), targetLang, speaker, pace, lock, prefetched, errors, done, slot);
         }
 
         boolean startedPlayback = false;
         for (int i = 0; i < sentences.size(); i++) {
             if (speakGen.get() != myGen) return;
             if (i + 2 < sentences.size()) {
-                startSynthWorker(myGen, client, sentences.get(i + 2), targetLang, speaker, pace, lock, prefetched, errors, done, i + 2);
+                startNeuralWorker(myGen, neural, sentences.get(i + 2), targetLang, speaker, pace, lock, prefetched, errors, done, i + 2);
             }
-            byte[] wav = null;
+            NeuralTts.AudioSlice slice = null;
             Throwable err = null;
             synchronized (lock) {
                 while (!done[i] && speakGen.get() == myGen) {
-                    try { lock.wait(80); } catch (InterruptedException ie) { return; }
+                    try { lock.wait(60); } catch (InterruptedException ie) { return; }
                 }
-                wav = prefetched[i];
+                slice = prefetched[i];
                 err = errors[i];
                 prefetched[i] = null;
             }
             if (speakGen.get() != myGen) return;
-            if (err != null || wav == null || wav.length == 0) {
-                AppLog.i("sarvam tts fallback: " + (err != null ? err.getMessage() : "empty audio"));
+            if (err != null || slice == null || slice.samples == null || slice.samples.length == 0) {
+                AppLog.i("neural tts fallback: " + (err != null ? err.getMessage() : "empty audio"));
                 if (!startedPlayback) {
                     speakPlatformOnUi(myGen, text, targetLang);
                 } else {
                     emit("tts-done", null, null);
                 }
-                return;
-            }
-            SarvamClient.WavData pcm = SarvamClient.parseWav(wav);
-            if (pcm == null) {
-                if (!startedPlayback) speakPlatformOnUi(myGen, text, targetLang);
-                else emit("tts-done", null, null);
                 return;
             }
             if (!startedPlayback) {
@@ -770,7 +803,7 @@ public class Voice {
                 emit("tts-start", null, null);
                 maybeStartBargeIn(myGen);
             }
-            playWavPcm(myGen, pcm);
+            playFloatPcm(myGen, slice);
         }
         if (speakGen.get() == myGen) {
             release();
@@ -778,35 +811,34 @@ public class Voice {
         }
     }
 
-    private void startSynthWorker(final int myGen, final SarvamClient client, final String sentence,
-                                  final String lang, final String speaker, final float pace,
-                                  final Object lock, final byte[][] out, final Throwable[] err,
-                                  final boolean[] done, final int slot) {
+    private void startNeuralWorker(final int myGen, final NeuralTts neural, final String sentence,
+                                   final String lang, final String speaker, final float pace,
+                                   final Object lock, final NeuralTts.AudioSlice[] out, final Throwable[] err,
+                                   final boolean[] done, final int slot) {
         new Thread(new Runnable() {
             @Override public void run() {
                 if (speakGen.get() != myGen) return;
-                byte[] b = null;
+                NeuralTts.AudioSlice slice = null;
                 Throwable ex = null;
                 try {
-                    b = client.synthesize(sentence, lang, speaker, pace);
+                    slice = neural.synthesize(sentence, lang, speaker, pace);
                 } catch (Throwable t) {
                     ex = t;
                 }
                 synchronized (lock) {
-                    out[slot] = b;
+                    out[slot] = slice;
                     err[slot] = ex;
                     done[slot] = true;
                     lock.notifyAll();
                 }
             }
-        }, "openmuse-bulbul-" + slot).start();
+        }, "openmuse-kokoro-" + slot).start();
     }
 
-    private void playWavPcm(final int myGen, SarvamClient.WavData wav) {
-        int chMask = wav.channels >= 2 ? AudioFormat.CHANNEL_OUT_STEREO : AudioFormat.CHANNEL_OUT_MONO;
-        int enc = wav.bitsPerSample == 8 ? AudioFormat.ENCODING_PCM_8BIT : AudioFormat.ENCODING_PCM_16BIT;
-        int minBuf = AudioTrack.getMinBufferSize(wav.sampleRate, chMask, enc);
-        int bufSize = Math.max(minBuf > 0 ? minBuf : 8192, 8192);
+    private void playFloatPcm(final int myGen, NeuralTts.AudioSlice slice) {
+        int sr = Math.max(8000, slice.sampleRate);
+        int minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT);
+        int bufSize = Math.max(minBuf > 0 ? minBuf : 16384, 16384);
         AudioTrack track = null;
         try {
             track = new AudioTrack(
@@ -815,9 +847,9 @@ public class Voice {
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build(),
                     new AudioFormat.Builder()
-                            .setSampleRate(wav.sampleRate)
-                            .setChannelMask(chMask)
-                            .setEncoding(enc)
+                            .setSampleRate(sr)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
                             .build(),
                     bufSize,
                     AudioTrack.MODE_STREAM,
@@ -827,19 +859,18 @@ public class Voice {
             activeTrack = track;
             track.play();
             int pos = 0;
-            final int slice = 2048;
-            while (pos < wav.pcm.length && speakGen.get() == myGen) {
-                int len = Math.min(slice, wav.pcm.length - pos);
-                int w = track.write(wav.pcm, pos, len);
+            final int chunk = 2048; // ~85 ms @ 24 kHz for <20 ms barge-in cutoff
+            while (pos < slice.samples.length && speakGen.get() == myGen) {
+                int len = Math.min(chunk, slice.samples.length - pos);
+                int w = track.write(slice.samples, pos, len, AudioTrack.WRITE_BLOCKING);
                 if (w <= 0) break;
                 pos += w;
             }
-            // Wait briefly for hardware buffer tail unless interrupted
             if (speakGen.get() == myGen) {
-                try { Thread.sleep(65); } catch (InterruptedException ignored) {}
+                try { Thread.sleep(55); } catch (InterruptedException ignored) {}
             }
         } catch (Throwable t) {
-            AppLog.i("audiotrack: " + t);
+            AppLog.i("audiotrack float: " + t);
         } finally {
             if (activeTrack == track) activeTrack = null;
             if (track != null) {
@@ -901,7 +932,7 @@ public class Voice {
                 if (tts.isLanguageAvailable(indEng) >= TextToSpeech.LANG_AVAILABLE) loc = indEng;
             }
             tts.setLanguage(loc);
-            tts.setSpeechRate(Prefs.sarvamPace(host.context()));
+            tts.setSpeechRate(Prefs.voicePace(host.context()));
             int max = Math.max(500, TextToSpeech.getMaxSpeechInputLength() - 50);
             ArrayList<String> parts = new ArrayList<>();
             String rest = text;
@@ -966,7 +997,6 @@ public class Voice {
                     ar.startRecording();
                     if (ar.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) return;
 
-                    // Let loudspeaker & AEC filter converge for first 380 ms
                     short[] frame = new short[960]; // 60 ms @ 16kHz
                     long started = System.currentTimeMillis();
                     double residualFloor = 450.0;
@@ -1054,7 +1084,7 @@ public class Voice {
         main.removeCallbacks(startupWatchdog);
         recGen.incrementAndGet();
         speakGen.incrementAndGet();
-        sarvamRecording = false;
+        museRecording = false;
         activeTurn = false;
         pinned = false;
         stopSpeakingInternal(false);
