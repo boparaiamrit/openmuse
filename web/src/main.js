@@ -6,13 +6,11 @@ import { html, useStore, setStore, store, loadSettings, MINI, MOCK, PARAMS, brid
 import { Mascot, STATES } from './mascot.js';
 import { Icon } from './icons.js';
 import { ChatView, initChat } from './chat.js';
-import { TranslateView } from './translate.js';
 import { LibraryView } from './library.js';
 import { SetupView } from './setup.js';
 
 const TABS = [
   { id: 'chat', label: 'Chat', icon: 'chat', view: ChatView },
-  { id: 'translate', label: 'Translate', icon: 'Languages', view: TranslateView },
   { id: 'library', label: 'Workflows', icon: 'library', view: LibraryView },
   { id: 'setup', label: 'Setup', icon: 'sliders', view: SetupView },
 ];

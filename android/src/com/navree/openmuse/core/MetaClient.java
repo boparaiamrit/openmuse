@@ -122,7 +122,7 @@ public final class MetaClient {
         c.setConnectTimeout(connectTimeoutMs);
         c.setReadTimeout(readTimeoutMs);
         c.setRequestProperty("Authorization", "Bearer " + key);
-        c.setRequestProperty("User-Agent", "OpenMuse/0.5");
+        c.setRequestProperty("User-Agent", "OpenMuse/0.6");
         c.setRequestProperty("Accept", "application/json, text/event-stream");
         return c;
     }

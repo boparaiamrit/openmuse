@@ -41,12 +41,11 @@ The UI renders `items`; the model's raw API messages are kept on the Java side.
 | `update` | `convId`, `index`, `patch` | Merge `patch` into the item at `index` (tool finished etc.) |
 | `delta` | `convId`, `index`, `text` | Append `text` to the `text` item at `index` |
 | `usage` | `convId`, `input`, `output`, `cost` | Running totals for the current task (cost in USD) |
-| `done` | `convId`, `ok`, `text` | Task finished; `text` is the final answer (the assistant speaks it) |
+| `done` | `convId`, `ok`, `text` | Task finished; `text` is the final answer (spoken aloud on voice turns when enabled) |
 | `convos` | – | The conversation list changed |
 | `settings` | – | Settings changed (reload them) |
 | `models` | `ok`, `models` (string[]), `spark`, `wonder`, `voice`, `message` | Result of `refreshModels()` / `testKey()` |
-| `neural-tts` | `supported`, `ready`, `builtinReady`, `hdInstalled`, `activePackId`, `activeLabel`, `speaker`, `downloadingHd`, `downloadPercent`, `message` | State & download progress from `NeuralTts` (built-in Indian neural voice + optional `Kokoro-82M Studio HD`) |
-| `translate-start` / `translate-delta` / `translate-done` | `reqId`, `delta` / `text`, `ok`, `sourceLang`, `targetLang`, `error`, `code` | Token-by-token live translation stream from `Brain.translateLive` |
+| `neural-tts` | `supported`, `ready`, `builtinReady`, `activePackId`, `activeLabel`, `message` | Built-in Studio English Neural Voice (`en_US-lessac-medium-int8`) readiness from `NeuralTts` |
 
 ## Methods (`window.MuseBridge`)
 
@@ -60,19 +59,16 @@ The UI renders `items`; the model's raw API messages are kept on the Java side.
 | `getConversation(id)` | JSON | `{ id, title, items, busy, phase, model, step }` or `{}`. For the running task this is the live, in-memory copy |
 | `listConversations()` | JSON array | `[{ id, title, updated, preview }]`, newest first |
 | `deleteConversation(id)` | – | |
-| `translateLive(reqId, text, srcLang, tgtLang)` | – | Streams live Indian ⇄ English translation via `translate-start`, `translate-delta`, `translate-done` |
-| `stopTranslate()` | – | Cancels in-flight live translation stream |
 
 ### Settings
 | Method | Returns | Notes |
 |---|---|---|
-| `getSettings()` | JSON | `{ hasKey, keySource: "app"\|"build"\|"none", keyHint: "…abcd", baseUrl, model: "spark"\|"wonder"\|"auto", effort: "minimal"\|"low"\|"medium"\|"high", sparkId, wonderId, voiceId, maxSteps, budgetUsd, spentUsd, policy: "ask"\|"risky"\|"auto", sensitiveScreenshots: bool, neuralSpeaker, voicePace, bargeIn, translateLang }` |
+| `getSettings()` | JSON | `{ hasKey, keySource: "app"\|"build"\|"none", keyHint: "…abcd", baseUrl, model: "spark"\|"wonder"\|"auto", effort: "minimal"\|"low"\|"medium"\|"high", sparkId, wonderId, voiceId, maxSteps, budgetUsd, spentUsd, policy: "ask"\|"risky"\|"auto", sensitiveScreenshots: bool, voicePace }` |
 | `setSettings(json)` | – | Any subset of the writable fields above |
 | `setApiKey(key)` | `"ok"` or error text | Stored with Android Keystore; never returned to JS |
 | `clearApiKey()` | – | Falls back to the build key, if any |
 | `testKey()` / `refreshModels()` | – | Answer arrives as a `models` event (discovers `spark`, `wonder`, and `voice` model IDs) |
-| `neuralTtsState()` | JSON | Built-in offline Indian neural voice readiness + optional Kokoro-82M Studio HD install state |
-| `downloadHdVoices()` / `cancelNeuralVoiceDownload()` / `selectNeuralVoice(packId)` / `deleteHdVoices()` | – | Manages optional 126 MB `Kokoro-82M Studio HD` upgrade (`builtin-indian` is bundled inside the APK) |
+| `neuralTtsState()` | JSON | Built-in offline Studio English Neural Voice (`en-lessac`) readiness state |
 | `gpuInfo()` | JSON | `{ hardwareAccelerated, renderer, vendor, glVersion, peakHz, activeHz, agsl, wideColor, pipeline }` |
 
 ### Phone, voice, bubble, assistant (from Skiff, unchanged)
@@ -91,8 +87,8 @@ The UI renders `items`; the model's raw API messages are kept on the Java side.
 `readClipboard()`, `toast(msg)`, `appVersion()`, `getAppLog()`, `isBubble()`.
 
 Speech events (`window.museVoice`): `ready`, `speech`, `level {db}`, `end`,
-`partial {text, holding, reason}`, `final {text, cleaned, lang, intent, gpuTranslated}`,
-`error {error}`, `tts-start`, `tts-done`, `barge-in`, `permission {granted}`.
+`partial {text}`, `final {text, cleaned, lang, intent}`,
+`error {error}`, `tts-start`, `tts-done`, `permission {granted}`.
 
 Page lifecycle events dispatched on `window`: `muse-resume` (page shown
 again), `muse-assist` (assistant opened again), `muse-assist-hide`.

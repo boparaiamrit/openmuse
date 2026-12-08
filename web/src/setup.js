@@ -1,6 +1,6 @@
-// Simplified, zero-clutter Setup for OpenMuse v0.5:
+// Clean, focused Setup for OpenMuse v0.6:
 //   1. Meta Model API (Muse Spark, Muse Wonder & Muse Voice Transcribe)
-//   2. Indian Voice & Side-Button Assistant (Built-in offline Indian Neural Voice out-of-the-box + optional Studio HD upgrade)
+//   2. Studio English Voice & Side-Button Assistant (Built-in offline English neural voice, zero downloads)
 //   3. Phone Control (Android Accessibility & safety confirmation)
 //   4. Floating Bubble, Background, Privacy & Diagnostic Logs
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -29,7 +29,6 @@ function Row({ title, sub, children, tone = '' }) {
   </div>`;
 }
 
-// Top at-a-glance readiness tiles (scrolls inside Setup scroller — never shifts root document).
 function ReadinessGrid({ jump }) {
   useResumeRefresh(3000);
   const s = store.settings || {};
@@ -37,15 +36,12 @@ function ReadinessGrid({ jump }) {
   const handsOn = !!bridge.call('phoneControlOn');
   const hasMic = bridge.call('hasMic') !== false;
   const isDefault = !!bridge.call('isDefaultAssistant');
-  const ntts = store.neuralTts || bridge.json('neuralTtsState') || { ready: true, builtinReady: true };
-  const voiceOk = !!(ntts.ready || ntts.builtinReady);
-  const voiceSub = ntts.hdInstalled && ntts.activePackId === 'kokoro-multilang-int8'
-    ? 'Studio HD Ready'
-    : voiceOk ? 'Built-in Offline' : (hasMic ? 'System TTS' : 'Allow mic');
+  const ntts = store.neuralTts || bridge.json('neuralTtsState') || { ready: true };
+  const voiceOk = ntts.ready !== false;
 
   const items = [
     ['api', 'key', 'Meta Muse API', hasKey ? (s.keyHint ? 'Key ' + s.keyHint : 'Connected') : 'Add key', hasKey],
-    ['assistant', 'volume', 'Indian Voice', voiceSub, voiceOk],
+    ['assistant', 'volume', 'English Voice', voiceOk ? 'Built-in Ready' : 'System TTS', voiceOk],
     ['phone', 'hand', 'Phone Control', handsOn ? 'Active' : 'Off', handsOn],
     ['assistant', 'wave', 'Side Assistant', isDefault ? 'Default' : (hasMic ? 'Ready' : 'Allow mic'), isDefault || hasMic],
   ];
@@ -113,7 +109,7 @@ function ApiSection() {
       badge=${s.hasKey
         ? html`<span class="pill ok"><${Icon} name="check" size=${12} stroke=${2.6} /> Key ${s.keyHint || 'set'}</span>`
         : html`<span class="pill warn"><${Icon} name="alert" size=${12} /> Needed</span>`}
-      hint="Powers Chat, Phone Control, and Live Translate via Muse Spark & Muse Wonder — encrypted in Android Keystore.">
+      hint="Powers Chat, Voice Mode, and Phone Control via Muse Spark & Muse Wonder — encrypted in Android Keystore.">
     ${src ? html`<div class="muted small">Stored in: <b>${src}</b></div>` : null}
     <form class="field-row" onSubmit=${(e) => { e.preventDefault(); save(); }}>
       <div class="input-wrap">
@@ -135,7 +131,7 @@ function ApiSection() {
     </div>` : null}
 
     <${Row} title="Model" sub=${{
-      spark: 'Muse Spark: fast multimodal reasoning for everyday tasks & instant translation.',
+      spark: 'Muse Spark: fast multimodal reasoning for everyday tasks.',
       wonder: 'Muse Wonder: deep reasoning for complex multi-app workflows.',
       auto: 'Auto: starts fast on Muse Spark and escalates to Muse Wonder when needed.',
     }[s.model || 'auto']} />
@@ -174,34 +170,11 @@ function ApiSection() {
   </${Section}>`;
 }
 
-// ------------------------ Built-in Indian Neural Voice & Digital Assistant
-const LANGS = [
-  ['', 'Auto-detect (Hinglish, Indian languages & English)'],
-  ['hi-IN', 'Hindi / Hinglish (हिन्दी)'],
-  ['en-IN', 'English (India)'],
-  ['pa-IN', 'Punjabi (ਪੰਜਾਬੀ)'],
-  ['ta-IN', 'Tamil (தமிழ்)'],
-  ['te-IN', 'Telugu (తెలుగు)'],
-  ['bn-IN', 'Bengali (বাংলা)'],
-  ['mr-IN', 'Marathi (मराठी)'],
-  ['gu-IN', 'Gujarati (ગુજરાતી)'],
-  ['kn-IN', 'Kannada (ಕನ್ನಡ)'],
-  ['ml-IN', 'Malayalam (മലയാളം)'],
-  ['od-IN', 'Odia (ଓଡ଼ିଆ)'],
-  ['as-IN', 'Assamese (অসমীয়া)'],
-  ['ur-IN', 'Urdu (اردو)'],
-];
-
-const NEURAL_SPEAKERS = [
-  ['hf_alpha', 'Alpha (Indian Female)', 'Warm Hindi, Hinglish & Indian English studio voice'],
-  ['hf_beta', 'Beta (Indian Female)', 'Bright expressive Hindi & Hinglish voice'],
-  ['hm_omega', 'Omega (Indian Male)', 'Warm calm Indian male voice'],
-  ['hm_psi', 'Psi (Indian Male)', 'Crisp clear Indian male voice'],
-  ['af_heart', 'Heart (Studio English · F)', 'Flagship warm studio English voice'],
-  ['af_bella', 'Bella (Studio English · F)', 'Soft expressive English voice'],
-  ['bf_emma', 'Emma (UK English · F)', 'Clear British studio voice'],
-  ['am_fenrir', 'Fenrir (Studio English · M)', 'Deep calm male English voice'],
-  ['am_michael', 'Michael (Studio English · M)', 'Friendly male English voice'],
+// ------------------------ Built-in Studio English Voice & Digital Assistant
+const PACE_OPTIONS = [
+  ['0.92', 'Calm (0.9×)', 'Slightly slower, relaxed cadence'],
+  ['1', 'Natural (1.0×)', 'Balanced professional speaking pace'],
+  ['1.1', 'Brisk (1.1×)', 'Crisp, fast assistant responses'],
 ];
 
 function AssistantSection() {
@@ -217,56 +190,36 @@ function AssistantSection() {
   const ntts = st.neuralTts || bridge.json('neuralTtsState') || {
     supported: true,
     ready: true,
-    builtinReady: true,
-    hdInstalled: false,
-    activePackId: 'builtin-indian',
-    activeLabel: 'Priyamvada · Built-in Indian Neural Voice',
+    activeLabel: 'Studio English Neural Voice (Offline)',
   };
-  const usingHd = ntts.hdInstalled && ntts.activePackId === 'kokoro-multilang-int8';
+  const curPace = Number(s.voicePace || 1) < 0.96 ? '0.92' : Number(s.voicePace || 1) > 1.05 ? '1.1' : '1';
 
   const preview = () => {
-    const spk = s.neuralSpeaker || 'hf_alpha';
-    const sample = usingHd && !spk.startsWith('h')
-      ? 'Hi! I am OpenMuse, speaking with offline studio neural voice right on your phone.'
-      : 'नमस्ते! मैं ओपनम्यूज़ हूँ — आप आराम से हिन्दी, हिंग्लिश या English में बोलिए, मैं सुन रही हूँ।';
-    bridge.call('previewVoice', sample, usingHd && !spk.startsWith('h') ? 'en-IN' : 'hi-IN', spk);
+    bridge.call('previewVoice', "Hi, I'm OpenMuse. Tell me what you would like me to handle on your phone.");
   };
 
-  const startHdDl = () => {
-    const res = bridge.call('downloadHdVoices');
-    if (res && res !== 'ok') toast(res, 4500);
-  };
-
-  return html`<${Section} id="assistant" icon="volume" title="Indian Voice & Assistant"
+  return html`<${Section} id="assistant" icon="volume" title="English Voice & Assistant"
       badge=${ntts.ready !== false
-        ? html`<span class="pill ok"><${Icon} name="check" size=${12} stroke=${2.6} /> Offline Neural</span>`
+        ? html`<span class="pill ok"><${Icon} name="check" size=${12} stroke=${2.6} /> Built-in Ready</span>`
         : null}
-      hint="Natural Indian neural voice is bundled inside OpenMuse and works 100% offline right out of the box — zero downloads or extra API keys needed.">
+      hint="Professional plain-English neural voice is built directly into OpenMuse and runs 100% offline — zero downloads required.">
     <div class="gpu-banner">
       <div class="gpu-spec">
-        <div class="gpu-spec-title">${ntts.activeLabel || 'Priyamvada · Built-in Indian Neural Voice'}</div>
-        <div class="gpu-spec-sub">100% Offline ONNX Neural Voice · Hindi, Hinglish & Indian English</div>
+        <div class="gpu-spec-title">${ntts.activeLabel || 'Studio English Neural Voice (Offline)'}</div>
+        <div class="gpu-spec-sub">Clear, natural English voice · Built-in ONNX engine · Zero downloads</div>
       </div>
       <button type="button" class="btn small primary" onClick=${preview}>
         <${Icon} name="volume" size=${14} /> Preview Voice
       </button>
     </div>
 
-    ${ntts.message ? html`<div class=${'test-result ' + (ntts.ok === false ? 'bad' : 'ok')} role="status">
-      <${Icon} name=${ntts.ok === false ? 'alert' : 'check'} size=${16} />
-      <div class="grow">${ntts.message}</div>
-    </div>` : null}
-
-    <${Row} title="Speech language" sub="Auto-detects Hindi, Hinglish, Indian scripts & English.">
-      <${Select} title="Speech language" value=${V.lang} options=${LANGS} onChange=${(v) => setVoicePref('lang', v)} />
-    </${Row}>
-    <${Row} title="Speak answers aloud" sub="Reads answers aloud in Live Translate, Voice Mode, and the side-button assistant.">
+    <${Row} title="Speak answers aloud" sub="Reads responses aloud when you ask by voice or use the side-button assistant.">
       <${Toggle} on=${V.speakReplies} onChange=${(v) => setVoicePref('speakReplies', v)} label="Speak answers aloud" />
     </${Row}>
-    <${Row} title="Speak-to-interrupt (Barge-in)" sub="Talk over OpenMuse while it speaks and it stops immediately to listen.">
-      <${Toggle} on=${s.bargeIn !== false} onChange=${(v) => saveSettings({ bargeIn: v })} label="Speak to interrupt" />
+    <${Row} title="Speaking pace" sub="Adjusts how briskly OpenMuse reads spoken answers.">
+      <${Select} title="Speaking pace" value=${curPace} options=${PACE_OPTIONS} onChange=${(v) => saveSettings({ voicePace: parseFloat(v) })} />
     </${Row}>
-    <${Row} title="Microphone permission" sub=${hasMic ? 'Granted for Live Translate, Voice Mode, and the side-button assistant.' : 'Allow the microphone so voice listening starts immediately.'}>
+    <${Row} title="Microphone permission" sub=${hasMic ? 'Granted for voice requests and the side-button assistant.' : 'Allow microphone access to speak to OpenMuse.'}>
       ${hasMic ? html`<${Done} />` : html`<button type="button" class="btn small primary" onClick=${() => { bridge.call('requestMic'); r(); }}>Allow</button>`}
     </${Row}>
     <${Row} title="Side-button Digital Assistant" sub=${isDefault ? 'Hold your phone\'s power/side button anywhere to talk to OpenMuse.' : 'Set OpenMuse as your phone\'s default digital assistant.'}>
@@ -275,33 +228,6 @@ function AssistantSection() {
         ${isDefault ? html`<${Done} />` : html`<button type="button" class="btn small primary" onClick=${() => { bridge.call('openAssistantSettings'); r(); }}>Set default</button>`}
       </div>
     </${Row}>
-
-    <div class="gpu-mcard">
-      <div class="gpu-mtop">
-        <div class="grow">
-          <div class="gpu-mtitle">Optional: Kokoro-82M Studio HD Voices</div>
-          <div class="gpu-msub">Adds 9 multi-speaker Hindi & English studio voices (Alpha, Beta, Omega, Psi, Heart, Fenrir). Built-in Indian voice already works without this.</div>
-        </div>
-        <span class="gpu-msize">126 MB</span>
-      </div>
-      ${ntts.downloadingHd ? html`<progress class="dl-prog" max="100" value=${Math.max(3, ntts.downloadPercent || 0)} aria-label="Downloading Studio HD Voices" />` : null}
-      <div class="gpu-macts">
-        ${ntts.downloadingHd
-          ? html`<span class="muted small">Downloading & unpacking… ${ntts.downloadPercent || 0}%</span>
-              <button type="button" class="btn small ghost" onClick=${() => bridge.call('cancelNeuralVoiceDownload')}>Cancel</button>`
-          : ntts.hdInstalled
-            ? html`
-                <button type="button" class=${'btn small ' + (usingHd ? 'primary' : '')} onClick=${() => bridge.call('selectNeuralVoice', 'kokoro-multilang-int8')}>Studio HD</button>
-                <button type="button" class=${'btn small ' + (!usingHd ? 'primary' : '')} onClick=${() => bridge.call('selectNeuralVoice', 'builtin-indian')}>Built-in Indian</button>
-                <button type="button" class="btn small ghost" onClick=${() => bridge.call('deleteHdVoices')}><${Icon} name="trash" size=${14} /> Remove HD</button>`
-            : html`<button type="button" class="btn small" onClick=${startHdDl}>
-                <${Icon} name="Download" size=${14} /> Download Studio HD Voices
-              </button>`}
-      </div>
-      ${usingHd ? html`<${Row} title="Studio voice persona" sub="Choose your preferred Indian or English studio speaker.">
-        <${Select} title="Studio voice persona" value=${s.neuralSpeaker || 'hf_alpha'} onChange=${(v) => saveSettings({ neuralSpeaker: v })} options=${NEURAL_SPEAKERS} />
-      </${Row}>` : null}
-    </div>
   </${Section}>`;
 }
 
@@ -389,8 +315,8 @@ function SystemSection() {
       <div class="about-row grow">
         <${BrandMark} size=${22} />
         <div>
-          <div class="set-title">OpenMuse ${bridge.call('appVersion') || '0.5.0'}</div>
-          <div class="muted small">Meta Muse API · Live Indian ⇄ English Translate · Built-in Offline Indian Neural Voice</div>
+          <div class="set-title">OpenMuse ${bridge.call('appVersion') || '0.6.0'}</div>
+          <div class="muted small">Meta Muse API · Built-in Offline Studio English Voice · Phone Control</div>
         </div>
       </div>
       <button type="button" class="btn small" onClick=${() => setLogs(true)}><${Icon} name="log" size=${14} /> Logs</button>
@@ -425,7 +351,7 @@ export function SetupView() {
     <header class="page-head">
       <div>
         <h1>Setup</h1>
-        <p class="page-sub">Meta Muse API, built-in Indian voice & phone permissions</p>
+        <p class="page-sub">Meta Muse API, Studio English voice & phone permissions</p>
       </div>
     </header>
     <div class="scroll pad col gap" ref=${scroller}>

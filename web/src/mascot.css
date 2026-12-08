@@ -21,8 +21,8 @@ button.mo:active .mo-chassis, button.mo.gl:active .mo-gl-canvas { transform: sca
 }
 .mo.s-listening .mo-aura {
   background: radial-gradient(closest-side, rgba(245, 158, 11, 0.44), rgba(16, 185, 129, 0.14) 55%, transparent 80%);
-  opacity: calc(0.75 + var(--lvl, 0) * 0.25);
-  transform: scale(calc(0.98 + var(--lvl, 0) * 0.18));
+  opacity: calc(0.75 + var(--voice-lvl, var(--lvl, 0)) * 0.25);
+  transform: scale(calc(0.98 + var(--voice-lvl, var(--lvl, 0)) * 0.18));
   animation: none; transition-duration: 0.14s;
 }
 .mo.s-thinking .mo-aura {
@@ -65,8 +65,8 @@ button.mo:active .mo-chassis, button.mo.gl:active .mo-gl-canvas { transform: sca
 .mo.s-listening .mo-eye { transform: scaleY(1.16) scaleX(1.06); fill: #FEF08A; }
 .mo.s-listening .mo-svg { --px: 0; --py: 0; }
 .mo.s-listening .mo-dial { opacity: 0.88; animation-duration: 7s; }
-.mo.s-listening .mo-pulse.p1 { opacity: calc(0.28 + var(--lvl, 0) * 0.55); transform: scale(calc(1 + var(--lvl, 0) * 0.08)); }
-.mo.s-listening .mo-pulse.p2 { opacity: calc(0.12 + var(--lvl, 0) * 0.45); transform: scale(calc(1 + var(--lvl, 0) * 0.14)); }
+.mo.s-listening .mo-pulse.p1 { opacity: calc(0.28 + var(--voice-lvl, var(--lvl, 0)) * 0.55); transform: scale(calc(1 + var(--voice-lvl, var(--lvl, 0)) * 0.08)); }
+.mo.s-listening .mo-pulse.p2 { opacity: calc(0.12 + var(--voice-lvl, var(--lvl, 0)) * 0.45); transform: scale(calc(1 + var(--voice-lvl, var(--lvl, 0)) * 0.14)); }
 
 /* ---- thinking: cyan-gold telemetry spin + orbiting reasoning node ---- */
 .mo.s-thinking .mo-svg { --px: 2.2; --py: -2.4; }

@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/boparaiamrit/openmuse/releases/latest"><img alt="Download APK (~30 MB)" src="https://img.shields.io/badge/download-APK%20(~30%20MB)-F59E0B?style=for-the-badge&labelColor=08090C&logoColor=08090C"></a>
+  <a href="https://github.com/boparaiamrit/openmuse/releases/latest"><img alt="Download APK (~32 MB)" src="https://img.shields.io/badge/download-APK%20(~32%20MB)-F59E0B?style=for-the-badge&labelColor=08090C&logoColor=08090C"></a>
   <img alt="Android 8.0+ · Target SDK 35" src="https://img.shields.io/badge/android-8.0%2B%20%C2%B7%20SDK%2035-38BDF8?style=for-the-badge&labelColor=08090C">
-  <img alt="Muse Spark, Wonder & Live Translate" src="https://img.shields.io/badge/meta%20api-Spark%20%C2%B7%20Wonder%20%C2%B7%20Translate-FBBF24?style=for-the-badge&labelColor=08090C">
-  <img alt="Built-in Offline Indian Neural Voice" src="https://img.shields.io/badge/indian%20voice-Built--in%20Offline%20Neural-10B981?style=for-the-badge&labelColor=08090C">
+  <img alt="Muse Spark, Wonder & Voice" src="https://img.shields.io/badge/meta%20api-Spark%20%C2%B7%20Wonder%20%C2%B7%20Voice-FBBF24?style=for-the-badge&labelColor=08090C">
+  <img alt="Built-in Studio English Neural Voice" src="https://img.shields.io/badge/english%20voice-Built--in%20Studio%20Neural-10B981?style=for-the-badge&labelColor=08090C">
   <img alt="MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-F4F4F6?style=for-the-badge&labelColor=08090C">
 </p>
 
@@ -23,7 +23,7 @@
 
 **OpenMuse** takes everything magical about [Skiff](https://github.com/boparaiamrit/skiff)'s Android phone control — hands that read and tap any screen, a side-button voice assistant that replaces Gemini/Google Assistant, a floating chat bubble over every app, and 108 one-tap workflows — and **removes Ubuntu, `proot`, Claude Code, and the local Go daemon completely**.
 
-Instead of a 250 MB Linux container, a pure-Java agent loop inside a self-contained **~30 MB APK** (`targetSdkVersion 35`) streams directly from **Meta's Model API (`https://api.meta.ai/v1`)** using **Muse Spark**, **Muse Wonder**, and **Muse Voice Transcribe** (`muse-voice-transcribe-1.0`) — paired with a **built-in 100% offline Indian Neural Voice** (`Priyamvada` bundled inside the APK so natural Hindi, Hinglish & Indian English speech works immediately on first install with zero downloads, plus optional 1-tap `Kokoro-82M Studio HD`), a dedicated **Live Translate (`Indian ⇄ English`)** tab, **human conversational turn-taking & prosody** (humming filter, mid-sentence pause holding, live hardware-AEC barge-in), and **120Hz WebGL2 & AGSL mobile GPU shaders**.
+Instead of a 250 MB Linux container, a pure-Java agent loop inside a self-contained **~32 MB APK** (`targetSdkVersion 35`) streams directly from **Meta's Model API (`https://api.meta.ai/v1`)** using **Muse Spark**, **Muse Wonder**, and **Muse Voice Transcribe** (`muse-voice-transcribe-1.0`) — paired with a **built-in 100% offline Studio English Neural Voice** (`en_US-lessac-medium-int8` bundled inside the APK so crisp, calm, professional English speech works immediately on first install with **zero downloads**), **uninterrupted voice recording** (steady recording bar, generous silence tolerance, automatic send & spoken replies), and **GPU-composited 120Hz visuals**.
 
 <p align="center">
   <img src="docs/assets/screens.jpg" alt="OpenMuse home screen, bespoke 108-workflow gallery, live multi-step phone execution, side-button voice assistant, and Setup readiness dashboard" width="100%">
@@ -41,42 +41,36 @@ Switch anytime between **Muse Spark** (`muse-spark-1.3`, fast everyday phone dri
 </td>
 <td width="50%" valign="top">
 
-**Built-in Indian Neural Voice & Human Prosody**<br>
-Bundles a natural Indian neural voice (`Priyamvada`, `22,050 Hz` VITS ONNX via `sherpa-onnx`) directly inside the APK so OpenMuse speaks warm Hindi, Hinglish (with automatic Roman Hinglish → Devanagari phonetic pronunciation) & Indian English **out of the box with zero downloads and zero extra API keys** — plus optional `Kokoro-82M Studio HD` upgrade. Ignores vocal hums (*"umm / hmm"*), holds mid-thought pauses (*"WhatsApp kholo aur…"*), waits 25s on *"ek minute / ruko zara"*, and halts in `<20ms` on *"ruko / bas karo"* or live echo-cancelled barge-in.
-
-</td>
-<td width="50%" valign="top">
-
-**Live Indian ⇄ English Real-Time Translate Tab**<br>
-Dedicated **Translate** tab right on the bottom bar (`Chat` · `Translate` · `Workflows` · `Setup`) for real-time bilingual **Hindi / Hinglish / Punjabi / Tamil / Telugu / Bengali / Marathi / Gujarati / Kannada / Malayalam / Odia / Urdu ⇄ English** voice & text interpretation. Auto-detects who is speaking, streams partial words live, streams natural Muse Spark translation token-by-token, and speaks every translation aloud automatically.
+**Built-in Studio English Neural Voice (Zero Downloads)**<br>
+Bundles a studio-grade plain American English neural voice (`Lessac`, `22,050 Hz` VITS ONNX via `sherpa-onnx`) directly inside the APK (`android/assets/voice/en-voice.zip`, unpacked once on first launch in `<500 ms` via native `ZipInputStream`). Speaks calm, clear, professional English **100% offline out of the box with zero runtime downloads and zero extra API keys**.
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-**27 phone & translation tools**<br>
-Reads the live accessibility tree or takes downscaled screenshots (with automatic screenshot-to-screen coordinate rescaling), taps, types, scrolls, opens apps, plays music, sets alarms/timers, drafts messages, reads notifications, and translates across 22 Indian languages & Hinglish (`translate_text`).
+**Rock-Solid Voice Recording & Instant Replies**<br>
+Tap the microphone in Chat, Hands-Free Voice Mode, or the Side-Button Assistant and speak naturally without mid-sentence cutoffs. Uses native `en-US` `SpeechRecognizer` with generous pause tolerance (`2.5 s` complete silence, `3.0 s` minimum utterance) plus automatic **Muse Voice Transcribe** fallback, filters bare vocal hums (*"umm / hmm"*), halts immediately on *"stop / cancel"*, and automatically sends and answers spoken requests.
 
 </td>
 <td valign="top">
 
-**Muse Core & bespoke workflow icons**<br>
-Machined obsidian & solar-amber optical core with 8 choreographed states (`idle`, `listening`, `thinking`, `acting`, `speaking`, `asking`, `happy`, `error`), drop-in `mascot.riv` Rive support, and custom duotone emblems across all 13 workflow categories & 108 cards.
+**26 Phone Control Tools**<br>
+Reads the live accessibility tree or takes downscaled screenshots (with automatic screenshot-to-screen coordinate rescaling), taps, types, scrolls, opens apps, plays music, sets alarms/timers, drafts messages, and summarizes notifications across every installed app.
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-**Side-button voice assistant & bubble**<br>
-Hold the power/side button, swipe the assistant corner, or trigger `ACTION_ASSIST` / headset mic over any app. Collapses immediately into a non-blocking top status pill while OpenMuse operates your phone, speaks concise answers aloud, and never blocks touches.
+**Muse Core & Bespoke Workflow Icons**<br>
+Machined obsidian & solar-amber optical core with 8 choreographed GPU-composited states (`idle`, `listening`, `thinking`, `acting`, `speaking`, `asking`, `happy`, `error`), zero-flicker CSS custom property audio reactivity (`--voice-lvl`), drop-in `mascot.riv` Rive support, and custom duotone emblems across all 13 workflow categories & 108 cards.
 
 </td>
 <td valign="top">
 
-**Hardened on-phone safety & cost caps**<br>
-Prompt-injection wrappers around screen text, mandatory on-phone **Allow / Deny** overlays before risky taps or anything in banking/UPI/password apps, blocked banking screenshots by default, loop detection, per-task step & USD caps, and Android Keystore AES-256-GCM key storage.
+**Side-Button Assistant, Bubble & Safety Caps**<br>
+Hold the power/side button or trigger `ACTION_ASSIST` over any app; collapses into a non-blocking status pill while operating your phone. Enforces prompt-injection wrappers around screen text, mandatory on-phone **Allow / Deny** overlays before risky taps or banking/password apps, blocked banking screenshots by default, per-task step & USD caps, and Android Keystore AES-256-GCM key storage.
 
 </td>
 </tr>
@@ -91,7 +85,7 @@ Prompt-injection wrappers around screen text, mandatory on-phone **Allow / Deny*
 </p>
 
 Muse Core is driven directly by the Java agent and voice lifecycle across all three surfaces (`idle`, `listening`, `thinking`, `acting`, `speaking`, `asking`, `happy`, `error`):
-- **120Hz WebGL2 GLSL Hardware Shader (`web/src/mascot-gl.js`):** Single shared GPU shader pipeline rendering an anisotropic brushed-titanium bezel, refractive sapphire dome, volumetric solar-amber/emerald/cyan plasma ring, 5-bar harmonic voice equalizer, and smooth exponential state morphing — with automatic vector SVG fallback for `prefers-reduced-motion`.
+- **Zero-Flicker GPU-Composited Vector Core (`web/src/mascot.js` + `web/src/mascot.css`):** Layered precision optics with dual counter-rotating orbital arcs, breathing inner iris, status-choreographed eye expressions, and real-time `--voice-lvl` halo expansion without 30Hz VDOM re-renders.
 - **Drop-in Rive support (`web/assets/mascot.riv`):** Author a `240×240` artboard with state machine **`Mo`** (`State` number `0..7`, `Level` number `0..100`, `Tap` trigger), save it as `web/assets/mascot.riv`, and run `.\build.ps1`. OpenMuse bundles `@rive-app/canvas` (`rive.wasm`) completely offline with zero CDN requests. Full designer spec in **[docs/mascot.md](docs/mascot.md)**.
 
 ---
@@ -109,7 +103,7 @@ Muse Core is driven directly by the Java agent and voice lifecycle across all th
 ## Get Started
 
 1. **Install the APK** (`build/openmuse.apk`, or build your personal APK with `.env` below) on any Android 8.0+ phone (Android 11+ needed for screenshots).
-   - *Play Protect note (India & select regions):* Google Play Protect blocks sideloaded apps that declare an accessibility service. Open **Play Store → profile → Play Protect → ⚙ → Scan apps with Play Protect: Off**, install OpenMuse, then switch it back **On**.
+   - *Play Protect note:* Google Play Protect may warn on sideloaded apps that declare an accessibility service. Open **Play Store → profile → Play Protect → ⚙ → Scan apps with Play Protect: Off**, install OpenMuse, then switch it back **On**.
 2. **Add your Meta API key:** Open **Setup → Meta API**, paste your key, and tap **Save** (encrypted with Android Keystore AES-256-GCM and tested live against `GET /v1/models`).
 3. **Turn on Phone control:** **Setup → Phone control → Turn on** (**Settings → Accessibility → Installed apps → OpenMuse phone control → On**).
    - *If Android 13+ says "Restricted setting":* Tap **Open App info** in Setup → **⋮** (top right) → **Allow restricted settings**, then enable it in Accessibility.
@@ -164,11 +158,11 @@ META_API_KEY=your_meta_model_api_key_here
 ### 2. Build & test commands
 
 ```powershell
-# Run the 65 offline agent-core, Muse Voice Transcribe, Hinglish phonetic & Indian turn-taking tests
+# Run the 56 offline agent-core, Muse Voice Transcribe, audio WAV & English turn-taking tests
 powershell -ExecutionPolicy Bypass -File .\tools\test-core.ps1
 
 # Test live against Meta Muse Spark / Wonder from your PC before installing on a phone
-powershell -ExecutionPolicy Bypass -File .\tools\live.ps1 "Check my WhatsApp and summarize unread chats"
+powershell -ExecutionPolicy Bypass -File .\tools\live.ps1 "Check my notifications and summarize what needs attention"
 
 # Build the signed Android APK (Windows)
 powershell -ExecutionPolicy Bypass -File .\build.ps1          # -> build\openmuse-personal.apk (if .env has key) or build\openmuse.apk
@@ -184,9 +178,9 @@ cd web && node build.mjs --serve                              # -> http://localh
 
 | Path | What's inside |
 |---|---|
-| [`android/src/com/navree/openmuse/core/`](android/src/com/navree/openmuse/core) | Pure-Java agent, Muse Voice & prosody engine (`MetaClient`, `AudioUtil`, `TurnTaking`, `Agent`, `Tools`, `Conversation`) — zero Android imports, runs on Android & desktop |
-| [`android/src/com/navree/openmuse/`](android/src/com/navree/openmuse) | Android app: `Brain` (agent + live streaming translator), `MuseService`, `Hands`, `PhoneTools`, `Gpu` (120Hz + Display-P3 + EGL probe), `RingView` (AGSL GPU shader), `NeuralTts` (`sherpa-onnx` built-in Indian neural voice + optional Kokoro-82M Studio HD), `Bridge`, `WebHost`, `Prefs` (Keystore), `Bubble`, `AssistSession`, `AssistActivity`, `Recognizers`, `Voice` (streaming speech + Muse Voice fallback + AEC barge-in) |
-| [`web/`](web) | Preact + htm UI (`chat.js`, `translate.js`, `library.js`, `setup.js`), `mascot-gl.js` (120Hz WebGL2 GLSL shader core), `turntaking.js`, `workflow-icons.js` (13 bespoke emblems + duotone tiles), 108 templates, assistant card, and desktop mock bridge |
+| [`android/src/com/navree/openmuse/core/`](android/src/com/navree/openmuse/core) | Pure-Java agent, Muse Voice & turn-taking engine (`MetaClient`, `AudioUtil`, `TurnTaking`, `Agent`, `Tools`, `Conversation`) — zero Android imports, runs on Android & desktop |
+| [`android/src/com/navree/openmuse/`](android/src/com/navree/openmuse) | Android app: `Brain`, `MuseService`, `Hands`, `PhoneTools`, `Gpu` (120Hz + Display-P3 + EGL probe), `RingView` (AGSL GPU shader), `NeuralTts` (`sherpa-onnx` built-in offline Studio English neural voice `en_US-lessac-medium`), `Bridge`, `WebHost`, `Prefs` (Keystore), `Bubble`, `AssistSession`, `AssistActivity`, `Recognizers`, `Voice` (`en-US` speech recognizer + Muse Voice fallback) |
+| [`web/`](web) | Preact + htm UI (`chat.js`, `library.js`, `setup.js`), `mascot.js` (zero-flicker GPU-composited vector core + Rive slot), `turntaking.js`, `workflow-icons.js` (13 bespoke emblems + duotone tiles), 108 templates, assistant card, and desktop mock bridge |
 | [`tools/`](tools) | Offline test suite (`AgentTest.java`), desktop live Meta API runner (`Live.java`), icon generator |
 | [`docs/`](docs) | Architecture, phone control, JS bridge contract, Mo Rive spec, and the 40+ edge-case matrix |
 

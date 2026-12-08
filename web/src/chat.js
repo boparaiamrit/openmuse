@@ -10,7 +10,7 @@ import { Seg, Sheet, Spinner } from './ui.js';
 import { toolIcon, toolSummary, stepLabel } from './tools.js';
 import { TEMPLATES, byId } from './templates.js';
 import { V, onVoice, startListening, stopListening, cancelListening, speak, stopSpeaking, speakable, setVoicePref, speechReady } from './voice.js';
-import { waitReply, stopReply, endReply } from './turntaking.js';
+import { stopReply, endReply } from './turntaking.js';
 
 const FRESH_AFTER = 30 * 60 * 1000;
 const SUGS = ['cu-notifs', 'wa-waiting', 'mu-liked', 'sc-what'];
@@ -19,7 +19,7 @@ const PREVIEW_CATS = ['whatsapp', 'music', 'time', 'travel', 'routines'];
 // ---------------------------------------------------------------- state
 export const C = {
   id: '', title: '', items: [], busy: false, phase: 'idle', model: '', step: 0,
-  usage: null, flash: '', other: '', taps: 0, convosRev: 0,
+  usage: null, flash: '', other: '', taps: 0, convosRev: 0, speakNextDone: false,
 };
 const subs = new Set();
 let raf = 0;
@@ -100,6 +100,7 @@ export function sendText(text, opts = {}) {
   if (!text) return false;
   if (C.busy) { toast('OpenMuse is working — stop it first or wait.'); return false; }
   const cleanItems = C.items.filter((i) => i && !i.local);
+  C.speakNextDone = !!opts.voiceTurn;
   const r = String(bridge.call('send', C.id, text, JSON.stringify(opts)) || '');
   if (r.startsWith('{')) {
     let e = {};
@@ -193,17 +194,21 @@ onMuse((ev) => {
       C.usage = { input: ev.input || 0, output: ev.output || 0, cost: ev.cost || 0 };
       changed();
       return;
-    case 'done':
+    case 'done': {
       if (!mine) { if (C.other === ev.convId) { C.other = ''; changed(); } return; }
+      const shouldSpeakDirect = C.speakNextDone && !VM.on;
+      C.speakNextDone = false;
       C.busy = false;
       C.phase = 'idle';
       load(C.id);
       if (ev.ok) flash('happy', 2400);
       else if (ev.text && !/^stopped/i.test(ev.text)) flash('error', 5000);
       if (MINI && document.hidden) bridge.call('setBadge', 'done');
-      vmOnDone(ev);
+      if (VM.on) vmOnDone(ev);
+      else if (shouldSpeakDirect && ev.ok && ev.text && V.speakReplies) speak(speakable(ev.text));
       changed();
       return;
+    }
     case 'convos':
       C.convosRev++;
       changed();
@@ -212,67 +217,57 @@ onMuse((ev) => {
 });
 
 // ---------------------------------------------------------------- voice mode
-const VM = { on: false, phase: 'idle', heard: '', reply: '', empties: 0, followup: false, patient: false };
+const VM = { on: false, phase: 'idle', heard: '', reply: '', empties: 0, followup: false };
 
 function vmStart() {
   if (!speechReady()) { toast('Speech recognition isn\'t available on this phone'); return; }
   bridge.call('audioFocus', true);
   stopSpeaking();
-  Object.assign(VM, { on: true, empties: 0, reply: '', heard: '', followup: false, patient: false });
+  Object.assign(VM, { on: true, empties: 0, reply: '', heard: '', followup: false });
   if (C.busy) { VM.phase = 'thinking'; changed(); return; }
-  vmListen(false);
+  vmListen();
 }
 
-function vmListen(patient = false) {
+function vmListen() {
   if (!VM.on) return;
   VM.phase = 'listening';
-  VM.patient = patient;
-  if (!patient) VM.heard = '';
+  VM.heard = '';
   changed();
   startListening({
-    vad: true,
     followup: VM.followup,
-    patient,
-    maxMs: patient ? 26000 : 30000,
+    maxMs: 40000,
     onPartial: (t) => { VM.heard = t; changed(); },
     onFinal: (t, _reason, analysis) => {
       if (!VM.on) return;
       const intent = analysis && analysis.intent;
-      const lang = (analysis && analysis.lang) || V.lastLang || 'en-IN';
       if (intent === 'stop_now') {
         stopTask();
-        VM.followup = false; VM.patient = false;
-        VM.heard = stopReply(lang);
+        VM.followup = false;
+        VM.heard = stopReply();
         VM.phase = 'paused';
         changed();
         return;
       }
-      if (intent === 'wait_for_me') {
-        VM.heard = waitReply(lang);
-        VM.followup = false;
-        return vmListen(true);
-      }
-      if (intent === 'end_conversation' || (VM.followup && intent === 'backchannel_ack')) {
-        toast(endReply(lang));
+      if (intent === 'end_conversation') {
+        toast(endReply());
         vmStop();
         return;
       }
       if (intent === 'hum_only') {
-        return vmListen(VM.patient);
+        return vmListen();
       }
       t = (t || '').trim();
       if (!t) {
         VM.empties++;
         if (VM.empties >= 2) { VM.phase = 'paused'; changed(); return; }
-        return vmListen(false);
+        return vmListen();
       }
       VM.empties = 0;
       VM.followup = false;
-      VM.patient = false;
       VM.heard = t;
       VM.phase = 'thinking';
       changed();
-      if (!sendText(t)) { VM.phase = 'paused'; changed(); }
+      if (!sendText(t, { assistant: true })) { VM.phase = 'paused'; changed(); }
     },
   });
 }
@@ -283,7 +278,7 @@ function vmOnDone(ev) {
   VM.reply = reply;
   if (!ev.ok || !reply || !V.speakReplies) {
     VM.phase = 'paused';
-    if (ev.ok && !V.speakReplies) { VM.followup = true; vmListen(false); }
+    if (ev.ok && !V.speakReplies) { VM.followup = true; vmListen(); }
     changed();
     return;
   }
@@ -291,8 +286,7 @@ function vmOnDone(ev) {
   changed();
   speak(
     speakable(reply),
-    () => { if (VM.on && VM.phase === 'speaking') { VM.followup = true; vmListen(false); } },
-    () => { if (VM.on && VM.phase === 'speaking') { VM.followup = false; vmListen(false); } }
+    () => { if (VM.on && VM.phase === 'speaking') { VM.followup = true; vmListen(); } }
   );
 }
 
@@ -526,15 +520,9 @@ function VoicePanel() {
   };
   if (VM.phase === 'thinking' && !C.busy && !V.speaking) VM.phase = 'paused';
   const label = C.busy ? phaseLine() : {
-    listening: V.holding === 'hold'
-      ? 'Paused — take your time, still listening…'
-      : V.holding === 'hum'
-        ? 'Go ahead, I\'m listening…'
-        : VM.patient
-          ? 'Waiting patiently — speak whenever ready'
-          : 'Listening… tap core when finished',
+    listening: 'Listening… tap core when finished',
     thinking: 'Thinking…',
-    speaking: 'Speaking · speak or tap core to interrupt',
+    speaking: 'Speaking · tap core to interrupt',
     paused: 'Paused · tap core to speak',
   }[VM.phase] || 'Tap core to speak';
   const text = VM.phase === 'speaking' ? speakable(VM.reply).slice(0, 200) : VM.heard;
@@ -554,12 +542,19 @@ function VoicePanel() {
 
 function Composer() {
   const [text, setText] = useState(localStorage.getItem('muse.draft') || '');
+  const [liveSpeech, setLiveSpeech] = useState('');
+  const forceSendRef = useRef(false);
   const ta = useRef();
   useEffect(() => {
-    composerSet = (t) => { setText(t); setTimeout(() => { const el = ta.current; if (el) { el.focus(); el.setSelectionRange(t.length, t.length); } }, 60); };
+    composerSet = (t) => {
+      localStorage.setItem('muse.draft', t || '');
+      setText(t || '');
+      setTimeout(() => { const el = ta.current; if (el) { el.focus(); el.setSelectionRange((t || '').length, (t || '').length); } }, 60);
+    };
     return () => { composerSet = null; };
   }, []);
   useEffect(() => {
+    if (V.listening) return;
     const el = ta.current;
     if (!el) return;
     el.style.height = 'auto';
@@ -568,21 +563,62 @@ function Composer() {
     el.style.height = h + 'px';
     el.style.overflowY = el.scrollHeight > cap ? 'auto' : 'hidden';
     localStorage.setItem('muse.draft', text);
-  }, [text]);
+  }, [text, V.listening]);
 
-  const dictate = () => {
-    if (V.listening) { stopListening(); return; }
+  const startVoiceInput = () => {
     if (!speechReady()) { toast('Speech recognition isn\'t available on this phone'); return; }
-    const base = text;
-    const join = (t) => (base && t ? base.replace(/\s*$/, ' ') : base) + t;
-    startListening({ vad: false, onPartial: (t) => setText(join(t)), onFinal: (t) => { if (t) setText(join(t)); } });
+    stopSpeaking();
+    const base = text.trim();
+    const autoSendOnFinish = !base;
+    forceSendRef.current = false;
+    setLiveSpeech('');
+    startListening({
+      maxMs: 45000,
+      onPartial: (t) => setLiveSpeech(t || ''),
+      onFinal: (t, errReason) => {
+        const spoken = (t || '').trim();
+        const shouldSend = forceSendRef.current || autoSendOnFinish;
+        forceSendRef.current = false;
+        setLiveSpeech('');
+        if (!spoken) {
+          if (errReason === 'silence') toast('Didn\'t catch any speech — tap mic and speak clearly');
+          return;
+        }
+        const combined = base ? (base + ' ' + spoken) : spoken;
+        if (shouldSend) {
+          if (sendText(combined, { voiceTurn: true })) {
+            setText('');
+            localStorage.setItem('muse.draft', '');
+          } else {
+            setText(combined);
+          }
+        } else {
+          setText(combined);
+        }
+      },
+    });
   };
+
+  const finishAndSendVoice = () => {
+    forceSendRef.current = true;
+    stopListening();
+  };
+
+  const cancelVoiceInput = () => {
+    forceSendRef.current = false;
+    setLiveSpeech('');
+    cancelListening();
+  };
+
   const submit = (e) => {
     if (e) e.preventDefault();
+    if (V.listening) { finishAndSendVoice(); return; }
     const t = text.trim();
     if (!t) return;
-    if (V.listening) cancelListening();
-    if (sendText(t)) setText('');
+    if (sendText(t)) {
+      localStorage.setItem('muse.draft', '');
+      setText('');
+    }
   };
   const onKey = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && (e.ctrlKey || e.metaKey || !('ontouchstart' in window))) {
@@ -591,17 +627,37 @@ function Composer() {
       submit();
     }
   };
+
+  if (V.listening) {
+    return html`<div class="composer">
+      <div class="comp-box rec-bar" role="status" aria-live="polite">
+        <span class="rec-dot" aria-hidden="true" />
+        <div class="rec-live">${liveSpeech || 'Listening… speak freely'}</div>
+        <button type="button" class="icon-btn rec-cancel" onClick=${cancelVoiceInput} aria-label="Cancel recording">
+          <${Icon} name="x" size=${18} />
+        </button>
+        <button type="button" class="send" onClick=${finishAndSendVoice} aria-label="Send spoken message">
+          <${Icon} name="arrowUp" size=${19} stroke=${2.5} />
+        </button>
+      </div>
+    </div>`;
+  }
+
   const has = !!text.trim();
   return html`<form class="composer" onSubmit=${submit}>
-    <div class=${'comp-box' + (V.listening ? ' rec' : '')}>
+    <div class="comp-box">
       <label for="chat-msg" class="sr-only">Message OpenMuse</label>
-      <textarea id="chat-msg" ref=${ta} name="message" rows="1" placeholder=${V.listening ? 'Listening…' : 'Ask OpenMuse to do anything…'} value=${text}
+      <textarea id="chat-msg" ref=${ta} name="message" rows="1" placeholder="Ask OpenMuse to do anything…" value=${text}
         onInput=${(e) => setText(e.target.value)} onKeyDown=${onKey} autocapitalize="sentences" enterkeyhint="send" />
-      ${has ? null : html`<button type="button" class="icon-btn vm-btn" aria-label="Hands-free voice mode" onClick=${vmStart}><${Icon} name="wave" size=${19} /></button>`}
-      ${has && !V.listening
+      ${V.speaking
+        ? html`<button type="button" class="icon-btn vm-btn" aria-label="Stop speaking" onClick=${stopSpeaking}><${Icon} name="mute" size=${19} /></button>`
+        : has
+          ? html`<button type="button" class="icon-btn vm-btn" aria-label="Dictate more" onClick=${startVoiceInput}><${Icon} name="mic" size=${18} /></button>`
+          : html`<button type="button" class="icon-btn vm-btn" aria-label="Hands-free voice mode" onClick=${vmStart}><${Icon} name="wave" size=${19} /></button>`}
+      ${has
         ? html`<button type="submit" class="send" aria-label="Send"><${Icon} name="arrowUp" size=${19} stroke=${2.5} /></button>`
-        : html`<button type="button" class=${'send mic' + (V.listening ? ' on' : '')} onClick=${dictate} aria-label=${V.listening ? 'Finish dictation' : 'Dictate by voice'} style=${`--lvl:${V.level}`}>
-            <${Icon} name=${V.listening ? 'check' : 'mic'} size=${19} stroke=${2.2} /></button>`}
+        : html`<button type="button" class="send mic" onClick=${startVoiceInput} aria-label="Speak to OpenMuse">
+            <${Icon} name="mic" size=${19} stroke=${2.2} /></button>`}
     </div>
   </form>`;
 }

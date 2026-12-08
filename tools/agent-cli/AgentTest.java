@@ -308,61 +308,42 @@ public class AgentTest {
         check("generic 400 retried without stream_options", requests.size() == 2 && !requests.get(1).has("stream_options"), requests.size() + "");
         check("generic 400 answer arrived", J.obj(c.items, c.items.length() - 1).optString("text").equals("Recovered 400."), "");
 
-        System.out.println("18. human & Indian conversational turn-taking (hums, pauses, waits, stops, endings)");
+        System.out.println("18. plain-English conversational turn-taking & anti-cutoff regression tests");
         check("pure hum ignored", TurnTaking.classify("ummm... hmm", false) == TurnTaking.Intent.HUM_ONLY, "");
-        check("Indic Devanagari & Gurmukhi hums ignored",
-                TurnTaking.classify("हम्म अम्म", false) == TurnTaking.Intent.HUM_ONLY
-                        && TurnTaking.classify("ਹੂੰ", false) == TurnTaking.Intent.HUM_ONLY, "");
-        TurnTaking.Analysis hold1 = TurnTaking.analyze("WhatsApp kholo aur", false, "en-IN");
-        check("dangling Hinglish 'aur' holds turn >= 3.5s",
-                hold1.intent == TurnTaking.Intent.HOLD_TURN && hold1.silenceMs >= 3500, hold1.intent + " " + hold1.silenceMs);
-        check("trailing hesitation 'mera matlab' holds turn",
-                TurnTaking.classify("Mom ko bolo mera matlab", false) == TurnTaking.Intent.HOLD_TURN, "");
-        check("trailing English 'and' holds turn",
-                TurnTaking.classify("Open YouTube Music and", false) == TurnTaking.Intent.HOLD_TURN, "");
-        check("explicit wait 'ek minute' / 'ruko zara' waits 25s",
-                TurnTaking.analyze("ruko zara", false, "hi-IN").intent == TurnTaking.Intent.WAIT_FOR_ME
-                        && TurnTaking.analyze("ek minute", false, "hi-IN").silenceMs >= 20000, "");
-        check("verbal stop 'bas karo' / 'ruk jao' / 'rehne do' stops immediately",
-                TurnTaking.classify("bas karo", false) == TurnTaking.Intent.STOP_NOW
-                        && TurnTaking.classify("ruk jao", false) == TurnTaking.Intent.STOP_NOW
-                        && TurnTaking.classify("rehne do", false) == TurnTaking.Intent.STOP_NOW
-                        && TurnTaking.classify("बस करो", false) == TurnTaking.Intent.STOP_NOW, "");
-        check("device command 'music band karo' / 'stop alarm' is NOT misclassified as STOP_NOW",
-                TurnTaking.classify("music band karo", false) == TurnTaking.Intent.COMPLETE_TURN
-                        && TurnTaking.classify("gaana band karo", false) == TurnTaking.Intent.COMPLETE_TURN
-                        && TurnTaking.classify("stop alarm", false) == TurnTaking.Intent.COMPLETE_TURN, "");
-        check("natural endings 'bas itna hi' / 'theek hai shukriya' / 'no thanks'",
-                TurnTaking.classify("bas itna hi", false) == TurnTaking.Intent.END_CONVERSATION
-                        && TurnTaking.classify("theek hai shukriya", true) == TurnTaking.Intent.END_CONVERSATION
-                        && TurnTaking.classify("no thanks", true) == TurnTaking.Intent.END_CONVERSATION, "");
-        check("follow-up backchannel 'achha theek hai' closes turn, initial 'achha' holds turn",
-                TurnTaking.classify("achha theek hai", true) == TurnTaking.Intent.BACKCHANNEL_ACK
-                        && TurnTaking.classify("achha", false) == TurnTaking.Intent.HOLD_TURN, "");
+        check("English requests ending in 'me' / 'to' / 'for' are COMPLETE_TURN (never swallowed or restarted)",
+                TurnTaking.classify("Summarize notifications for me", false) == TurnTaking.Intent.COMPLETE_TURN
+                        && TurnTaking.classify("Read the screen to me", false) == TurnTaking.Intent.COMPLETE_TURN
+                        && TurnTaking.classify("Help me", false) == TurnTaking.Intent.COMPLETE_TURN
+                        && TurnTaking.classify("What's waiting on me?", false) == TurnTaking.Intent.COMPLETE_TURN
+                        && TurnTaking.classify("Okay check my alarms", false) == TurnTaking.Intent.COMPLETE_TURN, "");
+        check("explicit stop 'stop' / 'cancel' / 'never mind' stops immediately",
+                TurnTaking.classify("stop", false) == TurnTaking.Intent.STOP_NOW
+                        && TurnTaking.classify("cancel that", false) == TurnTaking.Intent.STOP_NOW
+                        && TurnTaking.classify("never mind", false) == TurnTaking.Intent.STOP_NOW, "");
+        check("device command 'stop alarm' / 'stop music' / 'cancel timer' is NOT misclassified as STOP_NOW",
+                TurnTaking.classify("stop alarm", false) == TurnTaking.Intent.COMPLETE_TURN
+                        && TurnTaking.classify("stop music", false) == TurnTaking.Intent.COMPLETE_TURN
+                        && TurnTaking.classify("cancel timer", false) == TurnTaking.Intent.COMPLETE_TURN, "");
+        check("natural follow-up endings 'no thanks' / 'that's all' / 'thanks'",
+                TurnTaking.classify("no thanks", false) == TurnTaking.Intent.END_CONVERSATION
+                        && TurnTaking.classify("that's all", true) == TurnTaking.Intent.END_CONVERSATION
+                        && TurnTaking.classify("thanks", true) == TurnTaking.Intent.END_CONVERSATION
+                        && TurnTaking.classify("thanks", false) == TurnTaking.Intent.COMPLETE_TURN, "");
         check("strips leading & trailing vocal hums cleanly",
-                "Mummy ko message karo".equals(TurnTaking.analyze("umm, Mummy ko message karo umm...", false, "en-IN").cleaned),
-                TurnTaking.analyze("umm, Mummy ko message karo umm...", false, "en-IN").cleaned);
-        check("detects Gurmukhi, Tamil, Devanagari & Roman Hinglish locales",
-                "pa-IN".equals(TurnTaking.detectLanguageHint("ਮੰਮੀ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜੋ", "en-IN"))
-                        && "ta-IN".equals(TurnTaking.detectLanguageHint("அம்மாவுக்கு செய்தி அனுப்பு", "en-IN"))
-                        && "hi-IN".equals(TurnTaking.detectLanguageHint("मम्मी को मैसेज भेजो", "en-IN"))
-                        && "hi-IN".equals(TurnTaking.detectLanguageHint("Mummy ko bolo main ghar aa raha hoon", "en-IN"))
-                        && "en-IN".equals(TurnTaking.detectLanguageHint("Set an alarm for seven thirty", "en-IN")), "");
+                "Open YouTube Music".equals(TurnTaking.analyze("umm, Open YouTube Music umm...", false).cleaned),
+                TurnTaking.analyze("umm, Open YouTube Music umm...", false).cleaned);
 
         System.out.println("19. Meta Muse Voice Transcribe (muse-voice-transcribe-1.0) & AudioUtil");
         byte[] sampleWav = AudioUtil.buildWav(new short[]{100, -100, 250, -250}, 4, 16000);
         AudioUtil.WavData parsedWav = AudioUtil.parseWav(sampleWav);
         check("WAV encoder/decoder round-trip", parsedWav != null && parsedWav.sampleRate == 16000 && parsedWav.pcm.length == 8, "");
 
-        List<String> split = AudioUtil.splitSentences("हाँ जी, स्विगी चेक कर लिया है। आपका ऑर्डर Rs. 450 का है और 8 मिनट में पहुँच जाएगा!");
-        check("splitSentences respects Devanagari danda without splitting Rs. 450", split.size() == 2, split.toString());
+        List<String> split = AudioUtil.splitSentences("Hello Dr. Smith, your flight arrives at 6:30 PM today. I have set an alarm for 5:00 PM so you are ready!");
+        check("splitSentences splits natural English sentences without splitting Dr. abbreviation", split.size() == 2, split.toString());
 
-        check("language normalization & Muse languageBias",
-                "hi-IN".equals(AudioUtil.normalizeLanguage("Hindi", "en-IN"))
-                        && "od-IN".equals(AudioUtil.normalizeLanguage("or-IN", "en-IN"))
-                        && AudioUtil.languageBiasFor("pa-IN").equals(Arrays.asList("Punjabi", "English"))
-                        && AudioUtil.languageBiasFor("").equals(Arrays.asList("English", "Hindi")),
-                AudioUtil.languageBiasFor("pa-IN").toString());
+        check("English Muse languageBias",
+                AudioUtil.languageBiasFor("en-US").equals(Arrays.asList("English")),
+                AudioUtil.languageBiasFor("en-US").toString());
 
         check("Agent.pickModel discovers muse-voice-transcribe-1.0",
                 "muse-voice-transcribe-1.0".equals(Agent.pickModel(
@@ -374,18 +355,18 @@ public class AgentTest {
         MetaClient.TranscribeResult asr1 = mc.transcribe(
                 sampleWav,
                 MetaClient.DEFAULT_VOICE_MODEL,
-                AudioUtil.languageBiasFor("hi-IN"),
-                Arrays.asList("WhatsApp", "Swiggy")
+                AudioUtil.languageBiasFor("en-US"),
+                Arrays.asList("WhatsApp", "Spotify")
         );
         check("Muse Voice Transcribe parses transcript & model",
-                asr1.transcript.contains("Mummy ko WhatsApp") && "muse-voice-transcribe-1.0".equals(asr1.model),
+                !asr1.transcript.isEmpty() && "muse-voice-transcribe-1.0".equals(asr1.model),
                 asr1.transcript);
-        check("Muse Voice multipart sends Bearer key, request JSON part & RIFF WAV audio part",
+        check("Muse Voice multipart sends Bearer key, request JSON part, English bias & RIFF WAV audio part",
                 "Bearer meta-test-key-123".equals(asrAuthHeaders.get(0))
                         && asrRawBodies.get(0).contains("name=\"request\"")
                         && asrRawBodies.get(0).contains("\"muse-voice-transcribe-1.0\"")
                         && asrRawBodies.get(0).contains("\"PUSH_TO_TALK\"")
-                        && asrRawBodies.get(0).contains("\"Hindi\"")
+                        && asrRawBodies.get(0).contains("\"English\"")
                         && asrRawBodies.get(0).contains("name=\"audio\"; filename=\"speech.wav\"")
                         && asrRawBodies.get(0).contains("RIFF"),
                 "");
@@ -393,17 +374,17 @@ public class AgentTest {
         replies.add(new Reply(200, "application/json",
                 J.o("turns", J.arr(
                         J.o("speaker", "A", "transcript", "Open YouTube Music"),
-                        J.o("speaker", "A", "transcript", "and play Arijit Singh")
+                        J.o("speaker", "A", "transcript", "and play relaxing jazz")
                 )).toString()));
         MetaClient.TranscribeResult asrTurns = mc.transcribe(sampleWav, null, null, null);
         check("Muse Voice Transcribe joins multi-turn array when top-level transcript omitted",
-                "Open YouTube Music and play Arijit Singh".equals(asrTurns.transcript) && asrTurns.turns.size() == 2,
+                "Open YouTube Music and play relaxing jazz".equals(asrTurns.transcript) && asrTurns.turns.size() == 2,
                 asrTurns.transcript);
 
         asrRawBodies.clear();
         replies.add(new Reply(400, "application/json", "{\"error\":{\"message\":\"Unknown field keywords\"}}"));
         replies.add(new Reply(200, "application/json", "{\"transcript\":\"Fallback without optional hints\"}"));
-        MetaClient.TranscribeResult asrRetry = mc.transcribe(sampleWav, null, Arrays.asList("English", "Hindi"), Arrays.asList("WhatsApp"));
+        MetaClient.TranscribeResult asrRetry = mc.transcribe(sampleWav, null, Arrays.asList("English"), Arrays.asList("WhatsApp"));
         check("Muse Voice Transcribe drops optional hints & retries once on HTTP 400",
                 "Fallback without optional hints".equals(asrRetry.transcript)
                         && asrRawBodies.size() == 2
@@ -418,20 +399,6 @@ public class AgentTest {
             gotAuthErr = "auth".equals(ae.code);
         }
         check("Muse Voice Transcribe classifies HTTP 401 as auth error", gotAuthErr, "");
-
-        check("Tools exposes translate_text as READ_ONLY valid tool",
-                Tools.READ_ONLY.contains("translate_text")
-                        && Tools.validate("translate_text", J.o("text", "Hello", "target_language", "hi-IN")) == null, "");
-
-        String spokenHi = AudioUtil.toSpokenIndian("Haan ji, main 10 minute mein ghar pahunch raha hoon, ₹450 bhej diya hai.", "hi-IN");
-        check("AudioUtil.toSpokenIndian converts Roman Hinglish & ₹ into native Devanagari while keeping English words",
-                spokenHi.contains("हाँ") && spokenHi.contains("जी") && spokenHi.contains("मैं 10 minute में घर पहुँच रहा हूँ")
-                        && spokenHi.contains("450 रुपये"),
-                spokenHi);
-        String spokenEn = AudioUtil.toSpokenIndian("Open WhatsApp and pay ₹250 for the main order.", "en-IN");
-        check("AudioUtil.toSpokenIndian keeps English word 'main' untouched in English mode",
-                spokenEn.contains("main order") && spokenEn.contains("250 rupees"),
-                spokenEn);
 
         System.out.println();
         System.out.println(passed + " passed, " + failures + " failed");

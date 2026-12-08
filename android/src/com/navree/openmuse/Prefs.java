@@ -7,7 +7,6 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 import com.navree.openmuse.core.Agent;
-import com.navree.openmuse.core.AudioUtil;
 import com.navree.openmuse.core.MetaClient;
 
 import org.json.JSONObject;
@@ -25,9 +24,8 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * App settings, Meta Model API key (encrypted with an AES-256-GCM key that
- * never leaves Android Keystore), built-in Indian Neural TTS preferences,
- * live translation language preference, and the monthly spend counter.
+ * App settings, Meta Model API key (encrypted with AES-256-GCM in Android
+ * Keystore), built-in Studio English voice pace, and monthly spend counter.
  */
 final class Prefs {
     private Prefs() {}
@@ -35,8 +33,6 @@ final class Prefs {
     private static final String ALIAS = "openmuse-api-key";
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("openmuse", Context.MODE_PRIVATE); }
-
-    // --------------------------------------------------------- keystore AES
 
     private static SecretKey keystoreKey() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
@@ -87,13 +83,10 @@ final class Prefs {
         }
     }
 
-    // --------------------------------------------------------- Meta API key
-
     static String setApiKey(Context c, String key) { return storeEncrypted(c, "key", key, 12); }
     static void clearApiKey(Context c) { clearEncrypted(c, "key"); }
     private static String appKey(Context c) { return loadEncrypted(c, "key"); }
 
-    /** The key from this phone's settings, else the one baked in from .env at build time. */
     static String apiKey(Context c) {
         String k = appKey(c);
         return !k.isEmpty() ? k : BuildKey.KEY;
@@ -111,20 +104,9 @@ final class Prefs {
         return "";
     }
 
-    // ------------------------- Voice, Neural TTS & Live Translation
-
     static String baseUrl(Context c) { return prefs(c).getString("baseUrl", MetaClient.DEFAULT_BASE); }
     static String voiceModelId(Context c) { return prefs(c).getString("voiceId", MetaClient.DEFAULT_VOICE_MODEL); }
-    static String activeNeuralVoicePack(Context c) { return prefs(c).getString("activeNeuralVoicePack", ""); }
-    static String neuralSpeaker(Context c) { return NeuralTts.normalizeSpeaker(prefs(c).getString("neuralSpeaker", "hf_alpha")); }
-    static float voicePace(Context c) { return Math.max(0.78f, Math.min(1.35f, prefs(c).getFloat("voicePace", 1.02f))); }
-    static boolean bargeIn(Context c) { return prefs(c).getBoolean("bargeIn", true); }
-    static String translateLang(Context c) {
-        String code = AudioUtil.normalizeLanguage(prefs(c).getString("translateLang", "hi-IN"), "hi-IN");
-        return code.startsWith("en") ? "hi-IN" : code;
-    }
-
-    // ------------------------------------------------------------- settings
+    static float voicePace(Context c) { return Math.max(0.80f, Math.min(1.30f, prefs(c).getFloat("voicePace", 1.0f))); }
 
     static JSONObject toJson(Context c) {
         SharedPreferences p = prefs(c);
@@ -144,15 +126,11 @@ final class Prefs {
             o.put("spentUsd", spent(c));
             o.put("policy", PhoneTools.policy(c));
             o.put("sensitiveScreenshots", p.getBoolean("sensitiveScreenshots", false));
-            o.put("neuralSpeaker", neuralSpeaker(c));
             o.put("voicePace", (double) voicePace(c));
-            o.put("bargeIn", bargeIn(c));
-            o.put("translateLang", translateLang(c));
         } catch (Exception ignored) {}
         return o;
     }
 
-    /** Applies writable fields; returns an error message or null. */
     static String apply(Context c, JSONObject o) {
         SharedPreferences.Editor e = prefs(c).edit();
         if (o.has("baseUrl")) {
@@ -161,16 +139,8 @@ final class Prefs {
             if (err != null) return err;
             e.putString("baseUrl", b.isEmpty() ? MetaClient.DEFAULT_BASE : b);
         }
-        if (o.has("neuralSpeaker")) {
-            e.putString("neuralSpeaker", NeuralTts.normalizeSpeaker(o.optString("neuralSpeaker")));
-        }
         if (o.has("voicePace")) {
-            e.putFloat("voicePace", (float) Math.max(0.78, Math.min(1.35, o.optDouble("voicePace", 1.02))));
-        }
-        if (o.has("bargeIn")) e.putBoolean("bargeIn", o.optBoolean("bargeIn", true));
-        if (o.has("translateLang")) {
-            String tl = AudioUtil.normalizeLanguage(o.optString("translateLang"), "hi-IN");
-            if (!tl.startsWith("en")) e.putString("translateLang", tl);
+            e.putFloat("voicePace", (float) Math.max(0.80, Math.min(1.30, o.optDouble("voicePace", 1.0))));
         }
         if (o.has("model")) {
             String m = o.optString("model");
@@ -194,7 +164,6 @@ final class Prefs {
         return null;
     }
 
-    /** Everything one task needs. */
     static Agent.Config config(Context c, boolean assistant) {
         SharedPreferences p = prefs(c);
         Agent.Config cfg = new Agent.Config();
@@ -211,11 +180,9 @@ final class Prefs {
         cfg.now = new SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH).format(new Date());
         cfg.zone = tz.getID() + ", UTC" + String.format(Locale.US, "%+.1f", tz.getOffset(System.currentTimeMillis()) / 3600000.0);
         cfg.device = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + ", Android " + android.os.Build.VERSION.RELEASE;
-        cfg.language = Locale.getDefault().toLanguageTag();
+        cfg.language = "en-US";
         return cfg;
     }
-
-    // ------------------------------------------------------------- spending
 
     private static String month() { return new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date()); }
 

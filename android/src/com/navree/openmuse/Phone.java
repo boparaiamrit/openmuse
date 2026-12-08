@@ -9,11 +9,7 @@ import android.provider.Settings;
 import android.text.TextUtils;
 
 import com.navree.openmuse.core.Agent;
-import com.navree.openmuse.core.AudioUtil;
-import com.navree.openmuse.core.J;
-import com.navree.openmuse.core.MetaClient;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Arrays;
@@ -22,17 +18,14 @@ import java.util.Set;
 
 /** Entry point for phone tools: steps our overlays aside, then runs the tool. */
 final class Phone implements Agent.Phone {
-    // tools that only inspect state without touching or photographing the screen
     private static final Set<String> LOOK = new HashSet<>(Arrays.asList(
-            "status", "read_screen", "wait_for", "list_apps", "notifications", "clipboard", "log", "media", "unlock", "translate_text"));
+            "status", "read_screen", "wait_for", "list_apps", "notifications", "clipboard", "log", "media", "unlock"));
 
     private final Context ctx;
 
     Phone(Context ctx) { this.ctx = ctx.getApplicationContext(); }
 
-    /** The agent's tool names → PhoneTools' names. */
     @Override public JSONObject call(String tool, JSONObject args) {
-        if ("translate_text".equals(tool)) return translateText(ctx, args);
         String t = tool.equals("phone_status") ? "status" : tool.equals("back_to_openmuse") ? "back_to_app" : tool;
         try {
             return call(ctx, new JSONObject().put("tool", t).put("args", args));
@@ -41,44 +34,6 @@ final class Phone implements Agent.Phone {
         }
     }
 
-    static JSONObject translateText(Context c, JSONObject args) {
-        JSONObject a = args == null ? new JSONObject() : args;
-        String text = a.optString("text", "").trim();
-        String tgt = AudioUtil.normalizeLanguage(a.optString("target_language", "hi-IN").trim(), "hi-IN");
-        String src = a.optString("source_language", "auto").trim();
-        String style = a.optString("style", "colloquial").trim();
-        if (text.isEmpty()) return J.o("ok", false, "error", "Missing text to translate.");
-
-        String key = Prefs.apiKey(c);
-        String tgtName = AudioUtil.languageName(tgt);
-        if (key.isEmpty()) {
-            return J.o("ok", true, "fallback", true, "target_language", tgt,
-                    "note", "Translate directly into natural, everyday " + tgtName + " (" + style + ").");
-        }
-        try {
-            MetaClient mc = new MetaClient(Prefs.baseUrl(c), key);
-            String model = Prefs.prefs(c).getString("sparkId", "muse-spark-1.3");
-            String srcClause = (src.isEmpty() || "auto".equalsIgnoreCase(src))
-                    ? "the source language"
-                    : AudioUtil.languageName(src);
-            String sys = "Translate from " + srcClause + " into natural, authentic Indian " + tgtName
-                    + " (" + style + " tone). Output ONLY the translated text without quotes or explanation.";
-            JSONArray msgs = new JSONArray()
-                    .put(J.o("role", "system", "content", sys))
-                    .put(J.o("role", "user", "content", text));
-            MetaClient.Completion comp = mc.complete(J.o("model", model, "messages", msgs, "stream", false), null);
-            String out = comp.text.toString().trim();
-            if (!out.isEmpty()) {
-                return J.o("ok", true, "translated", out, "target_language", tgt, "model", model);
-            }
-        } catch (Throwable t) {
-            AppLog.i("translate_text tool fallback: " + t.getMessage());
-        }
-        return J.o("ok", true, "fallback", true, "target_language", tgt,
-                "note", "Translate directly into natural, everyday " + tgtName + " (" + style + ").");
-    }
-
-    /** A short line about the phone for the start of each task. */
     @Override public String context() {
         StringBuilder sb = new StringBuilder();
         Hands h = Hands.get();
@@ -127,7 +82,6 @@ final class Phone implements Agent.Phone {
         }
     }
 
-    /** Whether the user switched OpenMuse phone control on in Accessibility settings. */
     static boolean enabledInSettings(Context c) {
         String list = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         if (TextUtils.isEmpty(list)) return false;
@@ -138,7 +92,6 @@ final class Phone implements Agent.Phone {
         return false;
     }
 
-    /** {on, enabledInSettings, policy, stopped, log} for the Setup screen. */
     static JSONObject state(Context c) {
         JSONObject o = new JSONObject();
         try {

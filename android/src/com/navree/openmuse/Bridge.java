@@ -79,16 +79,6 @@ public class Bridge {
         b.broadcast(J.o("type", "convos"));
     }
 
-    // ------------------------------------------------ live real-time translate
-
-    @JavascriptInterface public void translateLive(String reqId, String text, String srcLang, String tgtLang) {
-        brain().translateLive(reqId == null ? "" : reqId, text, srcLang, tgtLang);
-    }
-
-    @JavascriptInterface public void stopTranslate() {
-        brain().cancelTranslate();
-    }
-
     // ------------------------------------------------------------- settings
 
     @JavascriptInterface public String getSettings() { return Prefs.toJson(ctx()).toString(); }
@@ -124,7 +114,6 @@ public class Bridge {
 
     @JavascriptInterface public boolean isBubble() { return host.isBubble(); }
 
-    /** Only web and mail links leave the app from the UI. */
     @JavascriptInterface public void openExternal(final String url) {
         String s = url == null ? "" : url.toLowerCase();
         if (!s.startsWith("https://") && !s.startsWith("http://") && !s.startsWith("mailto:")) return;
@@ -167,12 +156,12 @@ public class Bridge {
     @JavascriptInterface public void stopListening() { onUi(() -> host.voice().stop()); }
     @JavascriptInterface public void cancelListening() { onUi(() -> host.voice().cancel()); }
     @JavascriptInterface public void speak(final String text, final String lang) { onUi(() -> host.voice().speak(text, lang)); }
-    @JavascriptInterface public void previewVoice(final String text, final String lang, final String speaker) {
-        onUi(() -> host.voice().preview(text, lang, speaker));
+    @JavascriptInterface public void previewVoice(final String text) {
+        onUi(() -> host.voice().preview(text));
     }
-    /** Pause other audio for the whole conversation (true) or let it play again (false). */
     @JavascriptInterface public void audioFocus(final boolean on) { onUi(() -> host.voice().pin(on)); }
     @JavascriptInterface public void stopSpeaking() { onUi(() -> host.voice().stopSpeaking()); }
+    @JavascriptInterface public String neuralTtsState() { return NeuralTts.get(ctx()).stateJson().toString(); }
 
     // ----------------------------------------------- digital assistant (side button)
     @JavascriptInterface public boolean isDefaultAssistant() {
@@ -204,7 +193,6 @@ public class Bridge {
         }
     }
     @JavascriptInterface public boolean isAssistant() { return host instanceof AssistSession || host instanceof AssistActivity; }
-    /** The assistant page says which part of the screen takes touches (CSS pixels). */
     @JavascriptInterface public void assistTouchRegion(int x, int y, int w, int h) {
         if (host instanceof AssistSession) ((AssistSession) host).setTouchRegion(x, y, w, h);
     }
@@ -232,7 +220,6 @@ public class Bridge {
     }
 
     // --------------------------------------------------------- phone control
-    /** {on, enabledInSettings, policy, stopped, log} */
     @JavascriptInterface public String phoneState() { return Phone.state(ctx()).toString(); }
     @JavascriptInterface public boolean phoneControlOn() { return Hands.get() != null; }
     @JavascriptInterface public boolean phoneControlEnabledInSettings() { return Phone.enabledInSettings(ctx()); }
@@ -293,17 +280,4 @@ public class Bridge {
     @JavascriptInterface public String getAppLog() { return AppLog.dump(); }
 
     @JavascriptInterface public String gpuInfo() { return Gpu.probe(ctx()).toString(); }
-
-    // ------------------------- Built-in Indian Neural TTS + Optional Studio HD
-    @JavascriptInterface public String neuralTtsState() { return NeuralTts.get(ctx()).stateJson().toString(); }
-
-    @JavascriptInterface public String downloadHdVoices() {
-        return NeuralTts.get(ctx()).startHdDownload();
-    }
-
-    @JavascriptInterface public void cancelNeuralVoiceDownload() { NeuralTts.get(ctx()).cancelDownload(); }
-
-    @JavascriptInterface public void selectNeuralVoice(String packId) { NeuralTts.get(ctx()).selectPack(packId); }
-
-    @JavascriptInterface public void deleteHdVoices() { NeuralTts.get(ctx()).deleteHdPack(); }
 }

@@ -31,25 +31,13 @@ export function installMock(params) {
     spentUsd: 0.37,
     policy: 'risky',
     sensitiveScreenshots: false,
-    neuralSpeaker: 'hf_alpha',
-    voicePace: 1.02,
-    bargeIn: true,
-    translateLang: 'hi-IN',
+    voicePace: 1.0,
   };
   const neuralTts = {
     supported: true,
     ready: true,
-    builtinReady: true,
-    hdInstalled: params.has('ttsready'),
-    activePackId: params.has('ttsready') ? 'kokoro-multilang-int8' : 'builtin-indian',
-    activeLabel: params.has('ttsready')
-      ? 'Kokoro-82M Studio HD (Hindi & English)'
-      : 'Priyamvada · Built-in Indian Neural Voice',
-    speaker: 'hf_alpha',
-    pace: 1.02,
-    downloadingHd: false,
-    downloadPercent: 0,
-    lastError: '',
+    activeLabel: 'Studio English Neural Voice (Offline)',
+    pace: 1.0,
   };
   const phone = {
     on: !params.has('phoneoff'),
@@ -247,9 +235,9 @@ export function installMock(params) {
 
   // ---------------------------------------------------------------- voice
   const phrases = [
-    'Mummy ko WhatsApp pe bolo main 10 minute mein ghar pahunch raha hoon',
     'Summarize my notifications',
-    'Start a ten minute timer for masala chai',
+    'Open YouTube Music and play my liked songs on shuffle',
+    'Set a ten minute timer',
   ];
   let phraseN = 0, listenTimers = [];
   function listen() {
@@ -329,54 +317,12 @@ export function installMock(params) {
       emit({ type: 'convos' });
     },
 
-    // live real-time translate
-    translateLive(reqId, text, srcLang, tgtLang) {
-      const hasIndic = /[\u0900-\u0D7F]|\b(mummy|bhaiya|kya|kab|mera|hoon|hai|ghar|jaldi)\b/i.test(text || '');
-      const sLang = srcLang === 'auto' ? (hasIndic ? (settings.translateLang || 'hi-IN') : 'en-IN') : (srcLang || 'hi-IN');
-      const tLang = srcLang === 'auto' ? (hasIndic ? 'en-IN' : (tgtLang || settings.translateLang || 'hi-IN')) : (tgtLang || 'en-IN');
-      emit({ type: 'translate-start', reqId, sourceLang: sLang, targetLang: tLang });
-      if (!settings.hasKey) {
-        setTimeout(() => emit({
-          type: 'translate-done',
-          reqId,
-          ok: false,
-          code: 'no_key',
-          sourceLang: sLang,
-          targetLang: tLang,
-          error: 'Add your Meta API key in Setup to stream live AI translation.',
-        }), 120);
-        return;
-      }
-      const reply = tLang.startsWith('en')
-        ? (/मम्मी|mummy/i.test(text)
-          ? 'Tell Mom I am reaching home in 10 minutes.'
-          : /order|भैया|bhaiya/i.test(text)
-            ? 'Brother, when will my order be delivered? Please make it a bit faster.'
-            : 'Sure, let me know when you reach.')
-        : (/metro/i.test(text)
-          ? 'सबसे नज़दीकी मेट्रो स्टेशन कहाँ है और टिकट कितने का है?'
-          : 'हाँ जी, बताइए मैं आपकी क्या मदद कर सकता हूँ?');
-      const chunks = reply.split(/(?<=\s)/);
-      let idx = 0;
-      const step = () => {
-        if (idx < chunks.length) {
-          emit({ type: 'translate-delta', reqId, delta: chunks[idx++], sourceLang: sLang, targetLang: tLang });
-          setTimeout(step, 55 / speed);
-        } else {
-          emit({ type: 'translate-done', reqId, ok: true, text: reply, sourceLang: sLang, targetLang: tLang });
-        }
-      };
-      setTimeout(step, 90 / speed);
-    },
-    stopTranslate() {},
-
     // settings
     getSettings: () => JSON.stringify(settings),
     setSettings(json) {
       const p = JSON.parse(json || '{}');
       for (const k of [
-        'baseUrl', 'model', 'effort', 'sparkId', 'wonderId', 'voiceId', 'maxSteps', 'budgetUsd', 'policy', 'sensitiveScreenshots',
-        'neuralSpeaker', 'voicePace', 'bargeIn', 'translateLang',
+        'baseUrl', 'model', 'effort', 'sparkId', 'wonderId', 'voiceId', 'maxSteps', 'budgetUsd', 'policy', 'sensitiveScreenshots', 'voicePace',
       ]) if (k in p) settings[k] = p[k];
       if ('policy' in p) phone.policy = p.policy;
       emit({ type: 'settings' });
@@ -408,37 +354,6 @@ export function installMock(params) {
         : { type: 'models', ok: false, models: [], message: 'No API key set.' }), 600);
     },
     neuralTtsState: () => JSON.stringify(neuralTts),
-    downloadHdVoices() {
-      neuralTts.downloadingHd = true;
-      neuralTts.downloadPercent = 28;
-      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)) });
-      setTimeout(() => {
-        neuralTts.downloadingHd = false;
-        neuralTts.hdInstalled = true;
-        neuralTts.downloadPercent = 100;
-        neuralTts.activePackId = 'kokoro-multilang-int8';
-        neuralTts.activeLabel = 'Kokoro-82M Studio HD (Hindi & English)';
-        emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Kokoro-82M Studio HD Voices installed and active.' });
-      }, 750);
-      return 'ok';
-    },
-    cancelNeuralVoiceDownload() {
-      neuralTts.downloadingHd = false;
-      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)) });
-    },
-    selectNeuralVoice(pid) {
-      neuralTts.activePackId = pid === 'kokoro-multilang-int8' && neuralTts.hdInstalled ? 'kokoro-multilang-int8' : 'builtin-indian';
-      neuralTts.activeLabel = neuralTts.activePackId === 'kokoro-multilang-int8'
-        ? 'Kokoro-82M Studio HD (Hindi & English)'
-        : 'Priyamvada · Built-in Indian Neural Voice';
-      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Voice engine updated.' });
-    },
-    deleteHdVoices() {
-      neuralTts.hdInstalled = false;
-      neuralTts.activePackId = 'builtin-indian';
-      neuralTts.activeLabel = 'Priyamvada · Built-in Indian Neural Voice';
-      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Removed Studio HD pack — using Built-in Indian Neural Voice.' });
-    },
     gpuInfo: () => JSON.stringify({
       hardwareAccelerated: true,
       renderer: 'Adreno (TM) 750 · OpenGL ES 3.2',
@@ -487,7 +402,7 @@ export function installMock(params) {
       ttsTimer = setTimeout(() => voice({ type: 'tts-done' }), Math.min(6000, 800 + (text || '').length * 45));
     },
     previewVoice(text) {
-      this.speak(text || 'Namaste!');
+      this.speak(text || "Hi, I'm OpenMuse. Tell me what you would like me to handle on your phone.");
     },
     stopSpeaking() { clearTimeout(ttsTimer); },
     audioFocus() {},
@@ -515,7 +430,7 @@ export function installMock(params) {
     copyText(t) { try { navigator.clipboard.writeText(t); } catch {} },
     readClipboard: () => '',
     toast(m) { console.info('[mock toast]', m); },
-    appVersion: () => '0.5.0',
+    appVersion: () => '0.6.0',
     getAppLog: () => [
       new Date(now - 90e3).toISOString() + ' I MuseService: started',
       new Date(now - 60e3).toISOString() + ' I Agent: task c1 model=spark steps=7',
