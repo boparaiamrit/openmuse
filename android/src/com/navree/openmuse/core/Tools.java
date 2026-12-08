@@ -80,7 +80,7 @@ public final class Tools {
         add(a, "unlock", "Ask the user to unlock the phone: Android shows its own fingerprint, face or PIN prompt. Use when phone_status says locked and the task needs other apps.", null);
         add(a, "back_to_openmuse", "Bring the OpenMuse app back to the front. Only at the end of a task the user started inside the OpenMuse app (not from the bubble or the side button) when they will want to read the answer there.", null);
         add(a, "phone_status", "Phone status: phone control on/off, locked, screen on, battery, device, app in front.", null);
-        add(a, "translate_text", "Translate text naturally across all 22 Indian languages and English using the on-device Mobile GPU LLM (Gemma 4 / Qwen) when downloaded, or direct colloquial Indian phrasing. Use this when translating WhatsApp messages, screen text, notifications or drafts so the result sounds authentically Indian rather than stiff literal translation.",
+        add(a, "translate_text", "Translate text naturally across all 22 Indian languages and English via Muse Spark with authentic colloquial Indian phrasing. Use this when translating WhatsApp messages, screen text, notifications or drafts so the result sounds authentically Indian rather than stiff literal translation.",
                 props("text", str("Text to translate"),
                         "target_language", str("Target language name or BCP-47 code (e.g. hi-IN, pa-IN, ta-IN, te-IN, bn-IN, mr-IN, gu-IN, kn-IN, ml-IN, od-IN, ur-IN, as-IN, en-IN, or Hindi, Punjabi, Tamil, English)"),
                         "source_language", str("Optional source language code or 'auto' (default 'auto')"),
@@ -272,8 +272,9 @@ public final class Tools {
                 .append("- Notifications: the notifications tool lists recent ones seen while phone control was on; for everything in the shade use press_key notifications, read_screen, then press_key back.\n")
                 .append("- If phone_status says locked and you need other apps, call unlock first; if it stays locked, say so briefly.\n");
         if (assistant) {
-            sb.append("\nThe user summoned you by voice and your answer will be spoken aloud right now. ")
-                    .append("Write for the ear, not the eye: 1 to 2 short, warm, natural spoken sentences (for example \"Kar diya — Mom ko WhatsApp bhej diya hai.\" or \"Your Swiggy order is 8 minutes away.\"). ")
+            sb.append("\nThe user summoned you by voice and your answer will be spoken aloud right now by an Indian neural voice. ")
+                    .append("Write for the ear, not the eye: 1 to 2 short, warm, natural spoken sentences. ")
+                    .append("When replying in Hindi or Hinglish for spoken voice, write Hindi words in Devanagari script with English app/tech words kept natural (for example \"हाँ जी, मम्मी को WhatsApp पे मैसेज भेज दिया है।\" or \"Your Swiggy order is 8 minutes away.\") so every syllable sounds natively Indian. ")
                     .append("No markdown, bullet points, raw URLs or emoji unless asked.\n");
         } else {
             sb.append("\nFormat answers in clean, concise markdown. Do not narrate every tap; summarise what you did and what you found.\n");

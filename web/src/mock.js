@@ -31,48 +31,25 @@ export function installMock(params) {
     spentUsd: 0.37,
     policy: 'risky',
     sensitiveScreenshots: false,
-    voiceMode: 'codemix',
     neuralSpeaker: 'hf_alpha',
-    voicePace: 1.03,
-    voiceEngine: 'auto',
+    voicePace: 1.02,
     bargeIn: true,
-    preferLocalGpuTranslate: true,
-    hasHfToken: false,
-    hfTokenHint: '',
-    customLocalGpuUrl: '',
+    translateLang: 'hi-IN',
   };
   const neuralTts = {
     supported: true,
-    ready: params.has('ttsready'),
-    activePackId: params.has('ttsready') ? 'kokoro-multilang-int8' : '',
-    activeIsKokoro: params.has('ttsready'),
+    ready: true,
+    builtinReady: true,
+    hdInstalled: params.has('ttsready'),
+    activePackId: params.has('ttsready') ? 'kokoro-multilang-int8' : 'builtin-indian',
+    activeLabel: params.has('ttsready')
+      ? 'Kokoro-82M Studio HD (Hindi & English)'
+      : 'Priyamvada · Built-in Indian Neural Voice',
     speaker: 'hf_alpha',
-    pace: 1.03,
-    downloadingId: '',
+    pace: 1.02,
+    downloadingHd: false,
     downloadPercent: 0,
-    packs: [
-      { id: 'kokoro-multilang-int8', title: 'Kokoro-82M Studio Neural (Hindi + English · INT8)', subtitle: 'Studio human prosody · 9 curated Indian & English voices (Alpha, Omega, Heart, Bella, Fenrir) · 100% offline', approxMb: 126, kokoro: true, downloaded: params.has('ttsready'), active: params.has('ttsready'), downloading: false, percent: params.has('ttsready') ? 100 : 0 },
-      { id: 'piper-hi-priyamvada', title: 'Piper Indian Neural · Priyamvada (Fast · INT8)', subtitle: '20 MB instant download · natural Hindi & Hinglish female neural voice', approxMb: 20, kokoro: false, downloaded: false, active: false, downloading: false, percent: 0 },
-      { id: 'piper-hi-rohan', title: 'Piper Indian Neural · Rohan (Fast · INT8)', subtitle: '20 MB instant download · natural Hindi & Hinglish male neural voice', approxMb: 20, kokoro: false, downloaded: false, active: false, downloading: false, percent: 0 },
-    ],
-  };
-  const localGpu = {
-    supported: true,
-    ready: params.has('gpuready'),
-    activeId: params.has('gpuready') ? 'gemma4-e4b-gpu' : '',
-    loadedId: params.has('gpuready') ? 'gemma4-e4b-gpu' : '',
-    backend: 'GPU (OpenCL / GLES Compute)',
-    deviceRamMb: 11840,
-    freeStorageMb: 64200,
-    downloadingId: '',
-    downloadPercent: 0,
-    models: [
-      { id: 'gemma4-e4b-gpu', title: 'Google Gemma 4 E4B (4B · INT4 Mobile GPU)', subtitle: 'Public Apache-2.0 4B flagship (no HF token) · strongest on-device reasoning, Hindi, Hinglish & English (8 GB+ RAM)', approxMb: 2827, gated: false, downloaded: params.has('gpuready'), active: params.has('gpuready'), downloading: false, percent: params.has('gpuready') ? 100 : 0 },
-      { id: 'gemma4-e2b-gpu', title: 'Google Gemma 4 E2B (2B · INT4 Mobile GPU)', subtitle: 'Public Apache-2.0 2B model (no HF token) · balanced speed & quality on Adreno / Mali GPUs', approxMb: 1911, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
-      { id: 'qwen2.5-1.5b-gpu', title: 'Alibaba Qwen 2.5 1.5B Instruct (Q8 · GPU)', subtitle: 'Public Qwen multilingual GPU bundle (no HF token) · crisp local translation & code-mixing', approxMb: 1524, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
-      { id: 'qwen2.5-0.5b-gpu', title: 'Alibaba Qwen 2.5 0.5B Fast (Q8 · GPU)', subtitle: 'Public 520 MB instant GPU model · ultra-low latency on any 64-bit phone', approxMb: 520, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
-      { id: 'custom-gpu-task', title: 'Custom 4B / Multimodal GPU Bundle (.task)', subtitle: 'Load any MediaPipe .task URL (e.g. converted Qwen3.5-4B / Qwen3-4B or multimodal Audio .task)', approxMb: 0, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
-    ],
+    lastError: '',
   };
   const phone = {
     on: !params.has('phoneoff'),
@@ -352,13 +329,54 @@ export function installMock(params) {
       emit({ type: 'convos' });
     },
 
+    // live real-time translate
+    translateLive(reqId, text, srcLang, tgtLang) {
+      const hasIndic = /[\u0900-\u0D7F]|\b(mummy|bhaiya|kya|kab|mera|hoon|hai|ghar|jaldi)\b/i.test(text || '');
+      const sLang = srcLang === 'auto' ? (hasIndic ? (settings.translateLang || 'hi-IN') : 'en-IN') : (srcLang || 'hi-IN');
+      const tLang = srcLang === 'auto' ? (hasIndic ? 'en-IN' : (tgtLang || settings.translateLang || 'hi-IN')) : (tgtLang || 'en-IN');
+      emit({ type: 'translate-start', reqId, sourceLang: sLang, targetLang: tLang });
+      if (!settings.hasKey) {
+        setTimeout(() => emit({
+          type: 'translate-done',
+          reqId,
+          ok: false,
+          code: 'no_key',
+          sourceLang: sLang,
+          targetLang: tLang,
+          error: 'Add your Meta API key in Setup to stream live AI translation.',
+        }), 120);
+        return;
+      }
+      const reply = tLang.startsWith('en')
+        ? (/मम्मी|mummy/i.test(text)
+          ? 'Tell Mom I am reaching home in 10 minutes.'
+          : /order|भैया|bhaiya/i.test(text)
+            ? 'Brother, when will my order be delivered? Please make it a bit faster.'
+            : 'Sure, let me know when you reach.')
+        : (/metro/i.test(text)
+          ? 'सबसे नज़दीकी मेट्रो स्टेशन कहाँ है और टिकट कितने का है?'
+          : 'हाँ जी, बताइए मैं आपकी क्या मदद कर सकता हूँ?');
+      const chunks = reply.split(/(?<=\s)/);
+      let idx = 0;
+      const step = () => {
+        if (idx < chunks.length) {
+          emit({ type: 'translate-delta', reqId, delta: chunks[idx++], sourceLang: sLang, targetLang: tLang });
+          setTimeout(step, 55 / speed);
+        } else {
+          emit({ type: 'translate-done', reqId, ok: true, text: reply, sourceLang: sLang, targetLang: tLang });
+        }
+      };
+      setTimeout(step, 90 / speed);
+    },
+    stopTranslate() {},
+
     // settings
     getSettings: () => JSON.stringify(settings),
     setSettings(json) {
       const p = JSON.parse(json || '{}');
       for (const k of [
         'baseUrl', 'model', 'effort', 'sparkId', 'wonderId', 'voiceId', 'maxSteps', 'budgetUsd', 'policy', 'sensitiveScreenshots',
-        'voiceMode', 'neuralSpeaker', 'voicePace', 'voiceEngine', 'bargeIn', 'preferLocalGpuTranslate', 'customLocalGpuUrl',
+        'neuralSpeaker', 'voicePace', 'bargeIn', 'translateLang',
       ]) if (k in p) settings[k] = p[k];
       if ('policy' in p) phone.policy = p.policy;
       emit({ type: 'settings' });
@@ -390,37 +408,36 @@ export function installMock(params) {
         : { type: 'models', ok: false, models: [], message: 'No API key set.' }), 600);
     },
     neuralTtsState: () => JSON.stringify(neuralTts),
-    downloadNeuralVoice(pid) {
-      const p = neuralTts.packs.find((x) => x.id === pid);
-      if (!p) return 'Unknown voice pack';
-      neuralTts.downloadingId = pid;
-      p.downloading = true; p.percent = 24;
+    downloadHdVoices() {
+      neuralTts.downloadingHd = true;
+      neuralTts.downloadPercent = 28;
       emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)) });
       setTimeout(() => {
-        p.downloading = false; p.downloaded = true; p.percent = 100;
-        neuralTts.packs.forEach((x) => { x.active = x.id === pid; });
-        neuralTts.downloadingId = ''; neuralTts.ready = true; neuralTts.activePackId = pid; neuralTts.activeIsKokoro = !!p.kokoro;
-        emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: p.title + ' installed and active (100% offline, zero API key).' });
+        neuralTts.downloadingHd = false;
+        neuralTts.hdInstalled = true;
+        neuralTts.downloadPercent = 100;
+        neuralTts.activePackId = 'kokoro-multilang-int8';
+        neuralTts.activeLabel = 'Kokoro-82M Studio HD (Hindi & English)';
+        emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Kokoro-82M Studio HD Voices installed and active.' });
       }, 750);
       return 'ok';
     },
     cancelNeuralVoiceDownload() {
-      neuralTts.packs.forEach((x) => { x.downloading = false; });
-      neuralTts.downloadingId = '';
+      neuralTts.downloadingHd = false;
       emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)) });
     },
     selectNeuralVoice(pid) {
-      neuralTts.packs.forEach((x) => { x.active = x.id === pid && x.downloaded; });
-      neuralTts.activePackId = pid;
-      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Active studio voice updated.' });
+      neuralTts.activePackId = pid === 'kokoro-multilang-int8' && neuralTts.hdInstalled ? 'kokoro-multilang-int8' : 'builtin-indian';
+      neuralTts.activeLabel = neuralTts.activePackId === 'kokoro-multilang-int8'
+        ? 'Kokoro-82M Studio HD (Hindi & English)'
+        : 'Priyamvada · Built-in Indian Neural Voice';
+      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Voice engine updated.' });
     },
-    deleteNeuralVoice(pid) {
-      const p = neuralTts.packs.find((x) => x.id === pid);
-      if (p) { p.downloaded = false; p.active = false; p.percent = 0; }
-      const next = neuralTts.packs.find((x) => x.downloaded);
-      neuralTts.ready = !!next; neuralTts.activePackId = next ? next.id : '';
-      if (next) next.active = true;
-      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Voice pack removed from phone storage.' });
+    deleteHdVoices() {
+      neuralTts.hdInstalled = false;
+      neuralTts.activePackId = 'builtin-indian';
+      neuralTts.activeLabel = 'Priyamvada · Built-in Indian Neural Voice';
+      emit({ type: 'neural-tts', ...JSON.parse(JSON.stringify(neuralTts)), ok: true, message: 'Removed Studio HD pack — using Built-in Indian Neural Voice.' });
     },
     gpuInfo: () => JSON.stringify({
       hardwareAccelerated: true,
@@ -431,61 +448,6 @@ export function installMock(params) {
       agsl: true,
       wideColor: true,
     }),
-    localGpuState: () => JSON.stringify(localGpu),
-    downloadLocalGpuModel(mid) {
-      const m = localGpu.models.find((x) => x.id === mid);
-      if (!m) return 'Unknown model';
-      if (m.gated && !settings.hasHfToken) return 'Add a Hugging Face read token (hf_…) below first, or pick a public GPU model.';
-      localGpu.downloadingId = mid;
-      m.downloading = true; m.percent = 18;
-      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)) });
-      setTimeout(() => {
-        m.downloading = false; m.downloaded = true; m.percent = 100;
-        localGpu.models.forEach((x) => { x.active = x.id === mid; });
-        localGpu.downloadingId = ''; localGpu.ready = true; localGpu.activeId = mid;
-        emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)), ok: true, message: m.title + ' downloaded & ready on Mobile GPU.' });
-      }, 900);
-      return 'ok';
-    },
-    cancelLocalGpuDownload() {
-      localGpu.models.forEach((x) => { x.downloading = false; });
-      localGpu.downloadingId = '';
-      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)) });
-    },
-    selectLocalGpuModel(mid) {
-      localGpu.models.forEach((x) => { x.active = x.id === mid && x.downloaded; });
-      localGpu.activeId = mid;
-      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)), ok: true, message: 'Active GPU model updated.' });
-    },
-    deleteLocalGpuModel(mid) {
-      const m = localGpu.models.find((x) => x.id === mid);
-      if (m) { m.downloaded = false; m.active = false; m.percent = 0; }
-      const next = localGpu.models.find((x) => x.downloaded);
-      localGpu.ready = !!next; localGpu.activeId = next ? next.id : '';
-      if (next) next.active = true;
-      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)), ok: true, message: 'Model removed from phone storage.' });
-    },
-    benchmarkLocalGpu() {
-      setTimeout(() => emit({
-        type: 'local-gpu',
-        ...JSON.parse(JSON.stringify(localGpu)),
-        ok: true,
-        message: 'GPU verified (GPU OpenCL / GLES Compute · 74.2 tok/s · 186 ms): "Mummy ko bata do main traffic mein hoon aur 15 minute mein ghar pahunch jaunga."',
-      }), 500);
-    },
-    setHfToken(tok) {
-      tok = (tok || '').trim();
-      if (tok.length < 8) return 'Invalid Hugging Face token';
-      settings.hasHfToken = true; settings.hfTokenHint = '…' + tok.slice(-4);
-      emit({ type: 'settings' });
-      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)) });
-      return 'ok';
-    },
-    clearHfToken() {
-      settings.hasHfToken = false; settings.hfTokenHint = '';
-      emit({ type: 'settings' });
-      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)) });
-    },
 
     // phone
     phoneState: () => JSON.stringify(phone),
@@ -553,7 +515,7 @@ export function installMock(params) {
     copyText(t) { try { navigator.clipboard.writeText(t); } catch {} },
     readClipboard: () => '',
     toast(m) { console.info('[mock toast]', m); },
-    appVersion: () => '0.4.0',
+    appVersion: () => '0.5.0',
     getAppLog: () => [
       new Date(now - 90e3).toISOString() + ' I MuseService: started',
       new Date(now - 60e3).toISOString() + ' I Agent: task c1 model=spark steps=7',

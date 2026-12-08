@@ -39,23 +39,17 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Human & Indian speech recognition, prosodic turn-taking, on-device studio
- * neural TTS, and hardware-AEC live barge-in for chat dictation, hands-free
- * Voice Mode, and the side-button Digital Assistant.
+ * Human & Indian speech recognition, prosodic turn-taking, out-of-the-box
+ * Indian Neural TTS (bundled Priyamvada + optional Kokoro-82M Studio HD), and
+ * hardware-AEC live barge-in for chat dictation, Live Translate, Voice Mode,
+ * and the side-button Digital Assistant.
  *
- * Architecture:
- *   1. Speech Recognition (ASR): Meta's official Muse Voice Transcribe
- *      (muse-voice-transcribe-1.0 on https://api.meta.ai/v1/asr/transcribe)
- *      using the user's existing META_API_KEY — paired with TurnTaking prosody
- *      (humming filter, mid-thought pause holding, "ek minute" 25s hold,
- *      "ruko / bas karo" instant stop) + automatic fallback to Android Speech.
- *   2. Spoken Voice Output (TTS): 100% offline Studio Neural TTS via sherpa-onnx
- *      (Kokoro-82M Multilingual Hindi & English + 20 MB Piper Indian packs —
- *      zero API key!) streamed sentence-by-sentence into float32 AudioTrack,
- *      falling back to Indian-locale Android TextToSpeech only before a pack
- *      is downloaded.
- *   3. Hardware AcousticEchoCanceler barge-in ("stop for me" in <20 ms as soon
- *      as you speak over OpenMuse).
+ * Automatic zero-config speech recognition:
+ *   1. Uses Android streaming SpeechRecognizer first when available so live
+ *      partial words stream onto the screen in <150 ms as you speak.
+ *   2. Automatically falls back to Meta Muse Voice Transcribe
+ *      (muse-voice-transcribe-1.0) via META_API_KEY on AOSP / devices without
+ *      system speech services.
  */
 public class Voice {
     static final int REQ_MIC = 9;
@@ -68,7 +62,6 @@ public class Voice {
             "Blinkit", "Zepto", "Flipkart", "GPay", "PhonePe", "Paytm", "Uber", "Ola", "Rapido", "IRCTC"
     ));
 
-    /** Set if a key returns 404/403 on /asr/transcribe in auto mode so subsequent turns use Platform Speech without delay. */
     private static volatile boolean museAsrUnavailable;
 
     static void resetMuseAsrFlag() {
@@ -86,7 +79,7 @@ public class Voice {
     private String lastLang = "";
     private volatile String lastDetectedLang = "";
 
-    // Muse Voice AudioRecord state
+    // Muse Voice AudioRecord fallback state
     private final AtomicInteger recGen = new AtomicInteger(0);
     private volatile boolean museRecording;
     private volatile boolean museStopRequested;
@@ -139,20 +132,12 @@ public class Voice {
 
     boolean available() {
         Context c = host.context();
-        return !Prefs.apiKey(c).isEmpty() || LocalGpuEngine.get(c).isAudioCapableReady() || Recognizers.available(c);
+        return Recognizers.available(c) || (!Prefs.apiKey(c).isEmpty() && !museAsrUnavailable);
     }
 
-    private boolean shouldUseMuseAudio(boolean offline) {
+    private boolean canUseMuseFallback() {
         Context c = host.context();
-        String eng = Prefs.voiceEngine(c);
-        if ("local-gpu".equals(eng) && LocalGpuEngine.get(c).isAudioCapableReady()) return true;
-        if (offline || "phone".equals(eng) || "device".equals(eng)) return false;
-        if ("muse".equals(eng)) return !Prefs.apiKey(c).isEmpty();
-        if ("auto".equals(eng)) {
-            if (!Prefs.apiKey(c).isEmpty() && !museAsrUnavailable) return true;
-            return LocalGpuEngine.get(c).isAudioCapableReady();
-        }
-        return false;
+        return !Prefs.apiKey(c).isEmpty() && !museAsrUnavailable;
     }
 
     private static String defaultIndianLocale() {
@@ -185,7 +170,7 @@ public class Voice {
         }
     }
 
-    /** Keep other audio paused for a whole conversation (voice mode, the assistant). */
+    /** Keep other audio paused for a whole conversation (voice mode, live translate, assistant). */
     void pin(boolean on) {
         pinned = on;
         focus(on);
@@ -200,8 +185,8 @@ public class Voice {
 
     /**
      * Starts listening for one user turn.
-     * @param offline use on-device speech recognizer
-     * @param followup true right after OpenMuse finishes answering ("Anything else?")
+     * Uses streaming Android SpeechRecognizer first for instant live partial words,
+     * falling back automatically to Meta Muse Voice Transcribe when unavailable.
      */
     void start(String lang, boolean offline, boolean followup) {
         main.removeCallbacks(startupWatchdog);
@@ -217,26 +202,22 @@ public class Voice {
             return;
         }
         Context c = host.context();
-        if ("device".equals(Prefs.voiceEngine(c))) offline = true;
         if (offline && !Recognizers.offlineAvailable(c)) offline = false;
 
         lastLang = lang == null ? "" : lang.trim();
-        if (shouldUseMuseAudio(offline)) {
+        if (offline || Recognizers.available(c)) {
+            candidateIdx = 0;
+            startWithRecognizer(offline, 0);
+            return;
+        }
+        if (canUseMuseFallback()) {
             startMuseRecorder(lastLang, followup);
             return;
         }
-        if ("local-gpu".equals(Prefs.voiceEngine(c)) && Recognizers.offlineAvailable(c)) {
-            offline = true;
-        }
-        if (!offline && !Recognizers.available(c)) {
-            emit("error", "error", "unavailable");
-            return;
-        }
-        candidateIdx = 0;
-        startWithRecognizer(offline, 0);
+        emit("error", "error", "unavailable");
     }
 
-    // ----------------------------- Meta Muse Voice Transcribe (muse-voice-transcribe-1.0)
+    // ----------------------------- Meta Muse Voice Transcribe fallback (muse-voice-transcribe-1.0)
 
     private void startMuseRecorder(final String lang, final boolean followup) {
         final int myGen = recGen.incrementAndGet();
@@ -264,7 +245,9 @@ public class Voice {
             if (ar == null) ar = createAudioRecord(MediaRecorder.AudioSource.MIC, bufBytes);
             if (ar == null) {
                 museRecording = false;
-                fallbackFromMuse(myGen);
+                activeTurn = false;
+                release();
+                emit("error", "error", "unavailable");
                 return;
             }
             try {
@@ -277,7 +260,9 @@ public class Voice {
             ar.startRecording();
             if (ar.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 museRecording = false;
-                fallbackFromMuse(myGen);
+                activeTurn = false;
+                release();
+                emit("error", "error", "unavailable");
                 return;
             }
             emit("ready", null, null);
@@ -285,15 +270,13 @@ public class Voice {
             final String apiKey = Prefs.apiKey(appCtx);
             final MetaClient client = new MetaClient(Prefs.baseUrl(appCtx), apiKey);
             final String voiceModel = Prefs.voiceModelId(appCtx);
-            final String mode = Prefs.voiceMode(appCtx);
             final List<String> langBias = AudioUtil.languageBiasFor(lang);
 
             short[] frame = new short[FRAME_SAMPLES];
-            // 300 ms pre-roll ring buffer (3 frames) so initial consonants are never clipped
             short[][] preRoll = new short[3][FRAME_SAMPLES];
             int preIdx = 0, preCount = 0;
 
-            short[] segment = new short[SR_HZ * 24]; // up to 24s per utterance chunk
+            short[] segment = new short[SR_HZ * 24];
             int segLen = 0;
 
             double floorRms = 180.0;
@@ -355,7 +338,7 @@ public class Voice {
                 }
 
                 long now = System.currentTimeMillis();
-                int pauseFrames = followup && accumulated.isEmpty() ? 7 : 9; // 700ms followup, 900ms normal
+                int pauseFrames = followup && accumulated.isEmpty() ? 7 : 9;
                 boolean chunkReady = inSpeech && (museStopRequested || quietStreak >= pauseFrames || segLen >= SR_HZ * 22);
 
                 if (chunkReady && segLen > FRAME_SAMPLES * 2) {
@@ -367,35 +350,32 @@ public class Voice {
 
                     String piece;
                     try {
-                        String eng = Prefs.voiceEngine(appCtx);
-                        boolean useLocalAudioGpu = ("local-gpu".equals(eng) || apiKey.isEmpty())
-                                && LocalGpuEngine.get(appCtx).isAudioCapableReady();
-                        if (useLocalAudioGpu) {
-                            piece = LocalGpuEngine.get(appCtx).transcribeAudioOnGpu(wav, mode);
-                        } else {
-                            MetaClient.TranscribeResult tr = client.transcribe(wav, voiceModel, langBias, DEFAULT_VOICE_KEYWORDS);
-                            piece = tr.transcript;
-                        }
+                        MetaClient.TranscribeResult tr = client.transcribe(wav, voiceModel, langBias, DEFAULT_VOICE_KEYWORDS);
+                        piece = tr.transcript;
                     } catch (MetaClient.ApiException ae) {
                         AppLog.i("muse asr error (" + ae.code + "): " + ae.getMessage());
-                        if ("auto".equals(Prefs.voiceEngine(appCtx)) && ("not_found".equals(ae.code) || ae.status == 403 || ae.status == 404)) {
+                        if ("not_found".equals(ae.code) || ae.status == 403 || ae.status == 404) {
                             museAsrUnavailable = true;
                         }
                         if (!accumulated.isEmpty()) {
-                            finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
+                            finishMuseTurn(myGen, accumulated, lastDetectedLang, "complete_turn");
                             return;
                         }
                         museRecording = false;
-                        fallbackFromMuse(myGen);
+                        activeTurn = false;
+                        release();
+                        emit("error", "error", "2");
                         return;
-                    } catch (Exception e) {
+                    } catch (Throwable e) {
                         AppLog.i("muse asr error: " + e.getMessage());
                         if (!accumulated.isEmpty()) {
-                            finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
+                            finishMuseTurn(myGen, accumulated, lastDetectedLang, "complete_turn");
                             return;
                         }
                         museRecording = false;
-                        fallbackFromMuse(myGen);
+                        activeTurn = false;
+                        release();
+                        emit("error", "error", "2");
                         return;
                     }
                     if (recGen.get() != myGen) return;
@@ -407,7 +387,7 @@ public class Voice {
                     if (!accumulated.isEmpty() && !piece.isEmpty()) {
                         TurnTaking.Analysis pieceA = TurnTaking.analyze(piece, followup, det);
                         if (pieceA.intent == TurnTaking.Intent.STOP_NOW || pieceA.intent == TurnTaking.Intent.END_CONVERSATION) {
-                            finishMuseTurn(myGen, appCtx, pieceA.cleaned, pieceA.languageHint, pieceA.intent.name().toLowerCase(Locale.ROOT), mode);
+                            finishMuseTurn(myGen, pieceA.cleaned, pieceA.languageHint, pieceA.intent.name().toLowerCase(Locale.ROOT));
                             return;
                         }
                         if (pieceA.intent == TurnTaking.Intent.WAIT_FOR_ME) {
@@ -439,13 +419,13 @@ public class Voice {
                         continue;
                     }
 
-                    finishMuseTurn(myGen, appCtx, a.cleaned, a.languageHint, a.intent.name().toLowerCase(Locale.ROOT), mode);
+                    finishMuseTurn(myGen, a.cleaned, a.languageHint, a.intent.name().toLowerCase(Locale.ROOT));
                     return;
                 }
 
                 if (museStopRequested && !inSpeech) {
                     if (!accumulated.isEmpty()) {
-                        finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
+                        finishMuseTurn(myGen, accumulated, lastDetectedLang, "complete_turn");
                     } else {
                         finishMuseSilence(myGen);
                     }
@@ -453,13 +433,13 @@ public class Voice {
                 }
 
                 if (holdDeadline > 0 && !inSpeech && now >= holdDeadline) {
-                    finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
+                    finishMuseTurn(myGen, accumulated, lastDetectedLang, "complete_turn");
                     return;
                 }
 
                 if (!inSpeech && now - turnStarted >= maxTurnMs) {
                     if (!accumulated.isEmpty()) {
-                        finishMuseTurn(myGen, appCtx, accumulated, lastDetectedLang, "complete_turn", mode);
+                        finishMuseTurn(myGen, accumulated, lastDetectedLang, "complete_turn");
                     } else {
                         finishMuseSilence(myGen);
                     }
@@ -468,36 +448,30 @@ public class Voice {
             }
         } catch (Throwable t) {
             AppLog.i("muse recorder: " + t);
-            if (recGen.get() == myGen) fallbackFromMuse(myGen);
+            if (recGen.get() == myGen) {
+                activeTurn = false;
+                release();
+                emit("error", "error", "2");
+            }
         } finally {
             museRecording = false;
-            if (ns != null) { try { ns.release(); } catch (Exception ignored) {} }
+            if (ns != null) { try { ns.release(); } catch (Throwable ignored) {} }
             if (ar != null) {
-                try { ar.stop(); } catch (Exception ignored) {}
-                try { ar.release(); } catch (Exception ignored) {}
+                try { ar.stop(); } catch (Throwable ignored) {}
+                try { ar.release(); } catch (Throwable ignored) {}
             }
         }
     }
 
-    private void finishMuseTurn(int myGen, Context appCtx, String text, String langHint, String intentName, String mode) {
+    private void finishMuseTurn(int myGen, String text, String langHint, String intentName) {
         if (recGen.get() != myGen) return;
         String finalOut = text == null ? "" : text.trim();
         String outLang = langHint == null ? "" : langHint;
-        boolean gpuTr = false;
-        if ("complete_turn".equals(intentName) && !finalOut.isEmpty()
-                && "translate".equals(mode) && !"en-IN".equals(outLang)
-                && LocalGpuEngine.get(appCtx).isReady()) {
-            try {
-                finalOut = LocalGpuEngine.get(appCtx).translate(finalOut, outLang, "en-IN", "colloquial").text;
-                outLang = "en-IN";
-                gpuTr = true;
-            } catch (Exception ignored) {}
-        }
         activeTurn = false;
         museRecording = false;
         release();
         emitJson(J.o("type", "final", "text", finalOut, "cleaned", finalOut,
-                "lang", outLang, "intent", intentName, "gpuTranslated", gpuTr));
+                "lang", outLang, "intent", intentName));
     }
 
     private void finishMuseSilence(int myGen) {
@@ -506,23 +480,6 @@ public class Voice {
         museRecording = false;
         release();
         emit("error", "error", "6");
-    }
-
-    private void fallbackFromMuse(final int myGen) {
-        host.runOnUi(new Runnable() {
-            @Override public void run() {
-                if (recGen.get() != myGen) return;
-                if (Recognizers.available(host.context())) {
-                    AppLog.i("voice: falling back from Muse Voice ASR to platform recognizer");
-                    candidateIdx = 0;
-                    startWithRecognizer(false, 0);
-                } else {
-                    activeTurn = false;
-                    release();
-                    emit("error", "error", "2");
-                }
-            }
-        });
     }
 
     private static AudioRecord createAudioRecord(int source, int bufBytes) {
@@ -554,7 +511,7 @@ public class Voice {
         return Math.sqrt(sum / len);
     }
 
-    // ----------------------------------------- Android Platform Speech fallback
+    // ----------------------------------------- Android Streaming SpeechRecognizer
 
     private void startWithRecognizer(final boolean offline, final int idx) {
         main.removeCallbacks(startupWatchdog);
@@ -568,6 +525,11 @@ public class Voice {
             rec = offline ? Recognizers.create(host.context(), true)
                     : (idx == 0 ? Recognizers.create(host.context(), false) : Recognizers.createFallback(host.context(), idx));
             if (rec == null) {
+                if (canUseMuseFallback()) {
+                    AppLog.i("voice: no system SpeechRecognizer; switching to Muse Voice ASR");
+                    startMuseRecorder(lastLang, followupTurn);
+                    return;
+                }
                 activeTurn = false;
                 release();
                 emit("error", "error", "unavailable");
@@ -589,7 +551,10 @@ public class Voice {
                 @Override public void onEndOfSpeech() { emit("end", null, null); }
                 @Override public void onError(int code) {
                     main.removeCallbacks(startupWatchdog);
-                    if (!heardAnything && !recOffline && (code == SpeechRecognizer.ERROR_CLIENT || code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) {
+                    if (!heardAnything && !recOffline && (code == SpeechRecognizer.ERROR_CLIENT
+                            || code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+                            || code == SpeechRecognizer.ERROR_SERVER
+                            || code == SpeechRecognizer.ERROR_NETWORK)) {
                         if (tryNextCandidate()) return;
                     }
                     activeTurn = false;
@@ -604,25 +569,6 @@ public class Voice {
                     final String det = TurnTaking.detectLanguageHint(txt, lastLang.isEmpty() ? defaultIndianLocale() : lastLang);
                     lastDetectedLang = det;
                     final TurnTaking.Analysis a = TurnTaking.analyze(txt, followupTurn, det);
-                    final Context appCtx = host.context().getApplicationContext();
-                    boolean wantInstantGpuTranslate = a.intent == TurnTaking.Intent.COMPLETE_TURN
-                            && !a.cleaned.isEmpty()
-                            && "translate".equals(Prefs.voiceMode(appCtx))
-                            && !"en-IN".equals(det)
-                            && LocalGpuEngine.get(appCtx).isReady();
-                    if (wantInstantGpuTranslate) {
-                        new Thread(new Runnable() {
-                            @Override public void run() {
-                                String out = a.cleaned;
-                                try {
-                                    out = LocalGpuEngine.get(appCtx).translate(a.cleaned, det, "en-IN", "colloquial").text;
-                                } catch (Exception ignored) {}
-                                emitJson(J.o("type", "final", "text", out, "cleaned", out, "lang", "en-IN",
-                                        "intent", "complete_turn", "gpuTranslated", true));
-                            }
-                        }, "openmuse-voice-gputr").start();
-                        return;
-                    }
                     emitJson(J.o("type", "final", "text", txt, "cleaned", a.cleaned, "lang", det,
                             "intent", a.intent.name().toLowerCase(Locale.ROOT)));
                 }
@@ -639,8 +585,8 @@ public class Voice {
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
         i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, host.context().getPackageName());
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3400);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2600);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2800);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2200);
         String recogLang = lastLang.length() > 0 ? lastLang : defaultIndianLocale();
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, recogLang);
         focus(true);
@@ -648,7 +594,7 @@ public class Voice {
         heardAnything = false;
         try {
             rec.startListening(i);
-            main.postDelayed(startupWatchdog, 4500);
+            main.postDelayed(startupWatchdog, 4000);
         } catch (Exception e) {
             AppLog.i("voice start failed: " + e);
             if (!recOffline && tryNextCandidate()) return;
@@ -668,6 +614,11 @@ public class Voice {
         if (!recOffline && Recognizers.offlineAvailable(host.context())) {
             AppLog.i("voice: falling back to on-device recognizer");
             startWithRecognizer(true, 0);
+            return true;
+        }
+        if (canUseMuseFallback()) {
+            AppLog.i("voice: falling back to Meta Muse Voice Transcribe");
+            startMuseRecorder(lastLang, followupTurn);
             return true;
         }
         return false;
@@ -710,7 +661,7 @@ public class Voice {
         return r != null && !r.isEmpty() ? r.get(0) : "";
     }
 
-    // ------------------- On-Device Kokoro-82M / Piper Neural TTS + Barge-In
+    // ------------------- Built-in Indian Neural TTS (Priyamvada / Kokoro-82M) + Barge-In
 
     void speak(final String text, final String lang) {
         speakWithOptions(text, lang, null);
@@ -718,9 +669,9 @@ public class Voice {
 
     void preview(final String text, final String lang, final String speakerOverride) {
         String sample = (text == null || text.trim().isEmpty())
-                ? "Namaste! Main OpenMuse hoon — bataiye, aapke phone pe abhi kya kaam karna hai?"
+                ? "नमस्ते! मैं ओपनम्यूज़ हूँ — बताइए, अभी आपके फ़ोन पे क्या काम करना है?"
                 : text.trim();
-        speakWithOptions(sample, lang, speakerOverride);
+        speakWithOptions(sample, lang == null || lang.isEmpty() ? "hi-IN" : lang, speakerOverride);
     }
 
     private void speakWithOptions(final String text, final String lang, final String speakerOverride) {
@@ -753,61 +704,68 @@ public class Voice {
 
     private void runNeuralTts(final int myGen, final Context c, final String text,
                               final String targetLang, final String speaker, final float pace) {
-        final NeuralTts neural = NeuralTts.get(c);
-        final List<String> sentences = AudioUtil.splitSentences(text);
-        if (sentences.isEmpty()) {
-            if (speakGen.get() == myGen) emit("tts-done", null, null);
-            return;
-        }
-
-        // Prefetch lookahead holder so Sentence N+1 synthesizes while Sentence N is playing
-        final Object lock = new Object();
-        final NeuralTts.AudioSlice[] prefetched = new NeuralTts.AudioSlice[sentences.size()];
-        final Throwable[] errors = new Throwable[sentences.size()];
-        final boolean[] done = new boolean[sentences.size()];
-
-        for (int idx = 0; idx < sentences.size(); idx++) {
-            final int slot = idx;
-            if (slot <= 1) startNeuralWorker(myGen, neural, sentences.get(slot), targetLang, speaker, pace, lock, prefetched, errors, done, slot);
-        }
-
-        boolean startedPlayback = false;
-        for (int i = 0; i < sentences.size(); i++) {
-            if (speakGen.get() != myGen) return;
-            if (i + 2 < sentences.size()) {
-                startNeuralWorker(myGen, neural, sentences.get(i + 2), targetLang, speaker, pace, lock, prefetched, errors, done, i + 2);
-            }
-            NeuralTts.AudioSlice slice = null;
-            Throwable err = null;
-            synchronized (lock) {
-                while (!done[i] && speakGen.get() == myGen) {
-                    try { lock.wait(60); } catch (InterruptedException ie) { return; }
-                }
-                slice = prefetched[i];
-                err = errors[i];
-                prefetched[i] = null;
-            }
-            if (speakGen.get() != myGen) return;
-            if (err != null || slice == null || slice.samples == null || slice.samples.length == 0) {
-                AppLog.i("neural tts fallback: " + (err != null ? err.getMessage() : "empty audio"));
-                if (!startedPlayback) {
-                    speakPlatformOnUi(myGen, text, targetLang);
-                } else {
-                    emit("tts-done", null, null);
-                }
+        try {
+            final NeuralTts neural = NeuralTts.get(c);
+            final List<String> sentences = AudioUtil.splitSentences(text);
+            if (sentences.isEmpty()) {
+                if (speakGen.get() == myGen) emit("tts-done", null, null);
                 return;
             }
-            if (!startedPlayback) {
-                startedPlayback = true;
-                focus(true);
-                emit("tts-start", null, null);
-                maybeStartBargeIn(myGen);
+
+            final Object lock = new Object();
+            final NeuralTts.AudioSlice[] prefetched = new NeuralTts.AudioSlice[sentences.size()];
+            final Throwable[] errors = new Throwable[sentences.size()];
+            final boolean[] done = new boolean[sentences.size()];
+
+            for (int idx = 0; idx < sentences.size(); idx++) {
+                final int slot = idx;
+                if (slot <= 1) startNeuralWorker(myGen, neural, sentences.get(slot), targetLang, speaker, pace, lock, prefetched, errors, done, slot);
             }
-            playFloatPcm(myGen, slice);
-        }
-        if (speakGen.get() == myGen) {
-            release();
-            emit("tts-done", null, null);
+
+            boolean startedPlayback = false;
+            for (int i = 0; i < sentences.size(); i++) {
+                if (speakGen.get() != myGen) return;
+                if (i + 2 < sentences.size()) {
+                    startNeuralWorker(myGen, neural, sentences.get(i + 2), targetLang, speaker, pace, lock, prefetched, errors, done, i + 2);
+                }
+                NeuralTts.AudioSlice slice;
+                Throwable err;
+                synchronized (lock) {
+                    while (!done[i] && speakGen.get() == myGen) {
+                        try { lock.wait(60); } catch (InterruptedException ie) { return; }
+                    }
+                    slice = prefetched[i];
+                    err = errors[i];
+                    prefetched[i] = null;
+                }
+                if (speakGen.get() != myGen) return;
+                if (err != null || slice == null || slice.samples == null || slice.samples.length == 0) {
+                    AppLog.i("neural tts fallback: " + (err != null ? err.getMessage() : "empty audio"));
+                    if (!startedPlayback) {
+                        speakPlatformOnUi(myGen, text, targetLang);
+                    } else {
+                        emit("tts-done", null, null);
+                    }
+                    return;
+                }
+                if (!startedPlayback) {
+                    startedPlayback = true;
+                    focus(true);
+                    emit("tts-start", null, null);
+                    maybeStartBargeIn(myGen);
+                }
+                playFloatPcm(myGen, slice);
+            }
+            if (speakGen.get() == myGen) {
+                release();
+                emit("tts-done", null, null);
+            }
+        } catch (Throwable t) {
+            AppLog.i("neural tts thread: " + t);
+            if (speakGen.get() == myGen) {
+                release();
+                emit("tts-done", null, null);
+            }
         }
     }
 
@@ -832,7 +790,7 @@ public class Voice {
                     lock.notifyAll();
                 }
             }
-        }, "openmuse-kokoro-" + slot).start();
+        }, "openmuse-tts-" + slot).start();
     }
 
     private void playFloatPcm(final int myGen, NeuralTts.AudioSlice slice) {
@@ -859,7 +817,7 @@ public class Voice {
             activeTrack = track;
             track.play();
             int pos = 0;
-            final int chunk = 2048; // ~85 ms @ 24 kHz for <20 ms barge-in cutoff
+            final int chunk = 2048;
             while (pos < slice.samples.length && speakGen.get() == myGen) {
                 int len = Math.min(chunk, slice.samples.length - pos);
                 int w = track.write(slice.samples, pos, len, AudioTrack.WRITE_BLOCKING);
@@ -874,8 +832,8 @@ public class Voice {
         } finally {
             if (activeTrack == track) activeTrack = null;
             if (track != null) {
-                try { track.pause(); track.flush(); } catch (Exception ignored) {}
-                try { track.release(); } catch (Exception ignored) {}
+                try { track.pause(); track.flush(); } catch (Throwable ignored) {}
+                try { track.release(); } catch (Throwable ignored) {}
             }
         }
     }
@@ -947,18 +905,12 @@ public class Voice {
                 String uid = (n == parts.size() - 1) ? "last" : ("p" + n);
                 tts.speak(parts.get(n), n == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, uid);
             }
-        } catch (Exception e) {
+        } catch (Throwable e) {
             AppLog.i("tts failed: " + e);
             emit("tts-done", null, null);
         }
     }
 
-    /**
-     * Hardware-AEC Barge-In Monitor: while OpenMuse speaks, listens through
-     * VOICE_COMMUNICATION + AcousticEchoCanceler so if the user speaks over OpenMuse
-     * ("ruko", "no wait", or their next instruction), TTS stops immediately and
-     * OpenMuse enters listening mode ("stop for me").
-     */
     private void maybeStartBargeIn(final int myGen) {
         final Context c = host.context().getApplicationContext();
         if (!Prefs.bargeIn(c) || !hasMic()) return;
@@ -997,7 +949,7 @@ public class Voice {
                     ar.startRecording();
                     if (ar.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) return;
 
-                    short[] frame = new short[960]; // 60 ms @ 16kHz
+                    short[] frame = new short[960];
                     long started = System.currentTimeMillis();
                     double residualFloor = 450.0;
                     int voiceFrames = 0;
@@ -1016,7 +968,7 @@ public class Voice {
                                 : Math.max(residualFloor * 3.1, 1450.0);
                         if (rms > trigger) {
                             voiceFrames++;
-                            if (voiceFrames >= 5) { // ~300 ms sustained human voice onset
+                            if (voiceFrames >= 5) {
                                 if (speakGen.get() == myGen) {
                                     AppLog.i("voice: acoustic barge-in — stopping TTS for user");
                                     stopSpeakingInternal(false);
@@ -1031,11 +983,11 @@ public class Voice {
                     }
                 } catch (Throwable ignored) {
                 } finally {
-                    if (aec != null) { try { aec.release(); } catch (Exception ignored) {} }
-                    if (ns != null) { try { ns.release(); } catch (Exception ignored) {} }
+                    if (aec != null) { try { aec.release(); } catch (Throwable ignored) {} }
+                    if (ns != null) { try { ns.release(); } catch (Throwable ignored) {} }
                     if (ar != null) {
-                        try { ar.stop(); } catch (Exception ignored) {}
-                        try { ar.release(); } catch (Exception ignored) {}
+                        try { ar.stop(); } catch (Throwable ignored) {}
+                        try { ar.release(); } catch (Throwable ignored) {}
                     }
                 }
             }
@@ -1067,10 +1019,10 @@ public class Voice {
         speakGen.incrementAndGet();
         AudioTrack t = activeTrack;
         if (t != null) {
-            try { t.pause(); t.flush(); } catch (Exception ignored) {}
+            try { t.pause(); t.flush(); } catch (Throwable ignored) {}
         }
         if (tts != null) {
-            try { tts.stop(); } catch (Exception ignored) {}
+            try { tts.stop(); } catch (Throwable ignored) {}
         }
         if (emitDone) emit("tts-done", null, null);
     }
@@ -1090,11 +1042,11 @@ public class Voice {
         stopSpeakingInternal(false);
         focus(false);
         if (rec != null) {
-            try { rec.destroy(); } catch (Exception ignored) {}
+            try { rec.destroy(); } catch (Throwable ignored) {}
             rec = null;
         }
         if (tts != null) {
-            try { tts.shutdown(); } catch (Exception ignored) {}
+            try { tts.shutdown(); } catch (Throwable ignored) {}
             tts = null;
         }
     }

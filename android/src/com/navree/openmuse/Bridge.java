@@ -60,7 +60,6 @@ public class Bridge {
 
     @JavascriptInterface public String getConversation(String id) {
         Brain b = brain();
-        // the running conversation is newer in memory than on disk
         Conversation c = b.agent.live(id);
         if (c == null) c = b.store.load(id);
         if (c == null) return "{}";
@@ -80,6 +79,16 @@ public class Bridge {
         b.broadcast(J.o("type", "convos"));
     }
 
+    // ------------------------------------------------ live real-time translate
+
+    @JavascriptInterface public void translateLive(String reqId, String text, String srcLang, String tgtLang) {
+        brain().translateLive(reqId == null ? "" : reqId, text, srcLang, tgtLang);
+    }
+
+    @JavascriptInterface public void stopTranslate() {
+        brain().cancelTranslate();
+    }
+
     // ------------------------------------------------------------- settings
 
     @JavascriptInterface public String getSettings() { return Prefs.toJson(ctx()).toString(); }
@@ -88,7 +97,7 @@ public class Bridge {
         JSONObject o = J.parse(json);
         if (o == null) return "Invalid settings";
         String err = Prefs.apply(ctx(), o);
-        if (o.has("voiceId") || o.has("voiceEngine")) Voice.resetMuseAsrFlag();
+        if (o.has("voiceId")) Voice.resetMuseAsrFlag();
         brain().broadcast(J.o("type", "settings"));
         return err == null ? "ok" : err;
     }
@@ -285,44 +294,16 @@ public class Bridge {
 
     @JavascriptInterface public String gpuInfo() { return Gpu.probe(ctx()).toString(); }
 
-    // ------------------------- On-Device Studio Neural TTS (Kokoro-82M / Piper)
+    // ------------------------- Built-in Indian Neural TTS + Optional Studio HD
     @JavascriptInterface public String neuralTtsState() { return NeuralTts.get(ctx()).stateJson().toString(); }
 
-    @JavascriptInterface public String downloadNeuralVoice(String packId) {
-        return NeuralTts.get(ctx()).startDownload(packId);
+    @JavascriptInterface public String downloadHdVoices() {
+        return NeuralTts.get(ctx()).startHdDownload();
     }
 
     @JavascriptInterface public void cancelNeuralVoiceDownload() { NeuralTts.get(ctx()).cancelDownload(); }
 
     @JavascriptInterface public void selectNeuralVoice(String packId) { NeuralTts.get(ctx()).selectPack(packId); }
 
-    @JavascriptInterface public void deleteNeuralVoice(String packId) { NeuralTts.get(ctx()).deletePack(packId); }
-
-    // ------------------------ On-Device Mobile GPU Inference (Gemma 4 / Qwen)
-    @JavascriptInterface public String localGpuState() { return LocalGpuEngine.get(ctx()).stateJson().toString(); }
-
-    @JavascriptInterface public String downloadLocalGpuModel(String id, String customUrl) {
-        return LocalGpuEngine.get(ctx()).startDownload(id, customUrl);
-    }
-
-    @JavascriptInterface public void cancelLocalGpuDownload() { LocalGpuEngine.get(ctx()).cancelDownload(); }
-
-    @JavascriptInterface public void selectLocalGpuModel(String id) { LocalGpuEngine.get(ctx()).selectModel(id); }
-
-    @JavascriptInterface public void deleteLocalGpuModel(String id) { LocalGpuEngine.get(ctx()).deleteModel(id); }
-
-    @JavascriptInterface public void benchmarkLocalGpu() { LocalGpuEngine.get(ctx()).runBenchmarkAsync(); }
-
-    @JavascriptInterface public String setHfToken(String token) {
-        String r = Prefs.setHfToken(ctx(), token);
-        brain().broadcast(J.o("type", "settings"));
-        brain().broadcast(J.put(LocalGpuEngine.get(ctx()).stateJson(), "type", "local-gpu"));
-        return r;
-    }
-
-    @JavascriptInterface public void clearHfToken() {
-        Prefs.clearHfToken(ctx());
-        brain().broadcast(J.o("type", "settings"));
-        brain().broadcast(J.put(LocalGpuEngine.get(ctx()).stateJson(), "type", "local-gpu"));
-    }
+    @JavascriptInterface public void deleteHdVoices() { NeuralTts.get(ctx()).deleteHdPack(); }
 }

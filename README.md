@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/boparaiamrit/openmuse/releases/latest"><img alt="Download APK (~21 MB)" src="https://img.shields.io/badge/download-APK%20(~21%20MB)-F59E0B?style=for-the-badge&labelColor=08090C&logoColor=08090C"></a>
+  <a href="https://github.com/boparaiamrit/openmuse/releases/latest"><img alt="Download APK (~30 MB)" src="https://img.shields.io/badge/download-APK%20(~30%20MB)-F59E0B?style=for-the-badge&labelColor=08090C&logoColor=08090C"></a>
   <img alt="Android 8.0+ · Target SDK 35" src="https://img.shields.io/badge/android-8.0%2B%20%C2%B7%20SDK%2035-38BDF8?style=for-the-badge&labelColor=08090C">
-  <img alt="Muse Spark, Wonder & Voice" src="https://img.shields.io/badge/meta%20api-Spark%20%C2%B7%20Wonder%20%C2%B7%20Voice-FBBF24?style=for-the-badge&labelColor=08090C">
-  <img alt="Kokoro-82M Neural TTS + 4B Mobile GPU" src="https://img.shields.io/badge/offline%20voice%20%26%20gpu-Kokoro--82M%20%C2%B7%20Gemma%204%204B-10B981?style=for-the-badge&labelColor=08090C">
+  <img alt="Muse Spark, Wonder & Live Translate" src="https://img.shields.io/badge/meta%20api-Spark%20%C2%B7%20Wonder%20%C2%B7%20Translate-FBBF24?style=for-the-badge&labelColor=08090C">
+  <img alt="Built-in Offline Indian Neural Voice" src="https://img.shields.io/badge/indian%20voice-Built--in%20Offline%20Neural-10B981?style=for-the-badge&labelColor=08090C">
   <img alt="MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-F4F4F6?style=for-the-badge&labelColor=08090C">
 </p>
 
@@ -23,7 +23,7 @@
 
 **OpenMuse** takes everything magical about [Skiff](https://github.com/boparaiamrit/skiff)'s Android phone control — hands that read and tap any screen, a side-button voice assistant that replaces Gemini/Google Assistant, a floating chat bubble over every app, and 108 one-tap workflows — and **removes Ubuntu, `proot`, Claude Code, and the local Go daemon completely**.
 
-Instead of a 250 MB Linux container, a pure-Java agent loop inside a self-contained **~21 MB APK** (`targetSdkVersion 35`) streams directly from **Meta's Model API (`https://api.meta.ai/v1`)** using **Muse Spark**, **Muse Wonder**, and **Muse Voice Transcribe** (`muse-voice-transcribe-1.0`) — paired with **100% offline Kokoro-82M & Piper Studio Neural TTS** (`sherpa-onnx`, zero extra API key), a **human conversational turn-taking & prosody engine** (humming filter, mid-sentence pause holding, live hardware-AEC barge-in), **120Hz WebGL2 & AGSL mobile GPU shaders**, and **on-device 4B/2B Mobile GPU inference** (`MediaPipe Backend.GPU` running **Gemma 4 E4B/E2B** and **Qwen 2.5**).
+Instead of a 250 MB Linux container, a pure-Java agent loop inside a self-contained **~30 MB APK** (`targetSdkVersion 35`) streams directly from **Meta's Model API (`https://api.meta.ai/v1`)** using **Muse Spark**, **Muse Wonder**, and **Muse Voice Transcribe** (`muse-voice-transcribe-1.0`) — paired with a **built-in 100% offline Indian Neural Voice** (`Priyamvada` bundled inside the APK so natural Hindi, Hinglish & Indian English speech works immediately on first install with zero downloads, plus optional 1-tap `Kokoro-82M Studio HD`), a dedicated **Live Translate (`Indian ⇄ English`)** tab, **human conversational turn-taking & prosody** (humming filter, mid-sentence pause holding, live hardware-AEC barge-in), and **120Hz WebGL2 & AGSL mobile GPU shaders**.
 
 <p align="center">
   <img src="docs/assets/screens.jpg" alt="OpenMuse home screen, bespoke 108-workflow gallery, live multi-step phone execution, side-button voice assistant, and Setup readiness dashboard" width="100%">
@@ -41,14 +41,14 @@ Switch anytime between **Muse Spark** (`muse-spark-1.3`, fast everyday phone dri
 </td>
 <td width="50%" valign="top">
 
-**Muse Voice Transcribe & Offline Kokoro-82M Studio Neural TTS**<br>
-Recognizes speech via Meta's **`muse-voice-transcribe-1.0`** (`POST /v1/asr/transcribe` using your existing `META_API_KEY`, with automatic Platform fallback) and speaks in warm, studio-human Hindi, Hinglish & English voices via **100% offline Kokoro-82M / Piper Neural TTS** (`0` extra API keys). Ignores vocal hums (*"umm / hmm"*), holds mid-thought pauses (*"WhatsApp kholo aur…"*), waits 25s on *"ek minute / ruko zara"*, halts in `<20ms` on *"ruko / bas karo"* or live echo-cancelled barge-in, and closes naturally on *"bas itna hi"*.
+**Built-in Indian Neural Voice & Human Prosody**<br>
+Bundles a natural Indian neural voice (`Priyamvada`, `22,050 Hz` VITS ONNX via `sherpa-onnx`) directly inside the APK so OpenMuse speaks warm Hindi, Hinglish (with automatic Roman Hinglish → Devanagari phonetic pronunciation) & Indian English **out of the box with zero downloads and zero extra API keys** — plus optional `Kokoro-82M Studio HD` upgrade. Ignores vocal hums (*"umm / hmm"*), holds mid-thought pauses (*"WhatsApp kholo aur…"*), waits 25s on *"ek minute / ruko zara"*, and halts in `<20ms` on *"ruko / bas karo"* or live echo-cancelled barge-in.
 
 </td>
 <td width="50%" valign="top">
 
-**120Hz Mobile GPU Shaders & 4B Local GPU Inference**<br>
-Unlocks 90Hz/120Hz/144Hz ProMotion-class display modes + Display-P3 wide color, renders **Muse Core** via a **WebGL2 (`#version 300 es`) GLSL fragment shader** and the floating bubble via Android 13+ **AGSL `RuntimeShader`**, and bundles **MediaPipe GenAI `Backend.GPU`** (`OpenCL / GLES Compute`) for offline on-device **Google Gemma 4 E4B (4B) / E2B (2B)** and **Alibaba Qwen** `.task` models.
+**Live Indian ⇄ English Real-Time Translate Tab**<br>
+Dedicated **Translate** tab right on the bottom bar (`Chat` · `Translate` · `Workflows` · `Setup`) for real-time bilingual **Hindi / Hinglish / Punjabi / Tamil / Telugu / Bengali / Marathi / Gujarati / Kannada / Malayalam / Odia / Urdu ⇄ English** voice & text interpretation. Auto-detects who is speaking, streams partial words live, streams natural Muse Spark translation token-by-token, and speaks every translation aloud automatically.
 
 </td>
 </tr>
@@ -164,7 +164,7 @@ META_API_KEY=your_meta_model_api_key_here
 ### 2. Build & test commands
 
 ```powershell
-# Run the 63 offline agent-core, Muse Voice Transcribe & Indian turn-taking prosody tests
+# Run the 65 offline agent-core, Muse Voice Transcribe, Hinglish phonetic & Indian turn-taking tests
 powershell -ExecutionPolicy Bypass -File .\tools\test-core.ps1
 
 # Test live against Meta Muse Spark / Wonder from your PC before installing on a phone
@@ -185,8 +185,8 @@ cd web && node build.mjs --serve                              # -> http://localh
 | Path | What's inside |
 |---|---|
 | [`android/src/com/navree/openmuse/core/`](android/src/com/navree/openmuse/core) | Pure-Java agent, Muse Voice & prosody engine (`MetaClient`, `AudioUtil`, `TurnTaking`, `Agent`, `Tools`, `Conversation`) — zero Android imports, runs on Android & desktop |
-| [`android/src/com/navree/openmuse/`](android/src/com/navree/openmuse) | Android app: `Brain`, `MuseService`, `Hands`, `PhoneTools`, `Gpu` (120Hz + Display-P3 + EGL probe), `RingView` (AGSL GPU shader), `NeuralTts` (`sherpa-onnx` Kokoro-82M & Piper offline neural voices), `LocalGpuEngine` (MediaPipe `Backend.GPU` Gemma 4 E4B/E2B & Qwen), `Bridge`, `WebHost`, `Prefs` (Keystore), `Bubble`, `AssistSession`, `AssistActivity`, `Recognizers`, `Voice` (Muse Voice Transcribe + Kokoro TTS + AEC barge-in) |
-| [`web/`](web) | Preact + htm UI, `mascot-gl.js` (120Hz WebGL2 GLSL shader core), `turntaking.js`, `workflow-icons.js` (13 bespoke emblems + duotone tiles), 108 templates, assistant card, and desktop mock bridge |
+| [`android/src/com/navree/openmuse/`](android/src/com/navree/openmuse) | Android app: `Brain` (agent + live streaming translator), `MuseService`, `Hands`, `PhoneTools`, `Gpu` (120Hz + Display-P3 + EGL probe), `RingView` (AGSL GPU shader), `NeuralTts` (`sherpa-onnx` built-in Indian neural voice + optional Kokoro-82M Studio HD), `Bridge`, `WebHost`, `Prefs` (Keystore), `Bubble`, `AssistSession`, `AssistActivity`, `Recognizers`, `Voice` (streaming speech + Muse Voice fallback + AEC barge-in) |
+| [`web/`](web) | Preact + htm UI (`chat.js`, `translate.js`, `library.js`, `setup.js`), `mascot-gl.js` (120Hz WebGL2 GLSL shader core), `turntaking.js`, `workflow-icons.js` (13 bespoke emblems + duotone tiles), 108 templates, assistant card, and desktop mock bridge |
 | [`tools/`](tools) | Offline test suite (`AgentTest.java`), desktop live Meta API runner (`Live.java`), icon generator |
 | [`docs/`](docs) | Architecture, phone control, JS bridge contract, Mo Rive spec, and the 40+ edge-case matrix |
 

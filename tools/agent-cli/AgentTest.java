@@ -423,6 +423,16 @@ public class AgentTest {
                 Tools.READ_ONLY.contains("translate_text")
                         && Tools.validate("translate_text", J.o("text", "Hello", "target_language", "hi-IN")) == null, "");
 
+        String spokenHi = AudioUtil.toSpokenIndian("Haan ji, main 10 minute mein ghar pahunch raha hoon, ₹450 bhej diya hai.", "hi-IN");
+        check("AudioUtil.toSpokenIndian converts Roman Hinglish & ₹ into native Devanagari while keeping English words",
+                spokenHi.contains("हाँ") && spokenHi.contains("जी") && spokenHi.contains("मैं 10 minute में घर पहुँच रहा हूँ")
+                        && spokenHi.contains("450 रुपये"),
+                spokenHi);
+        String spokenEn = AudioUtil.toSpokenIndian("Open WhatsApp and pay ₹250 for the main order.", "en-IN");
+        check("AudioUtil.toSpokenIndian keeps English word 'main' untouched in English mode",
+                spokenEn.contains("main order") && spokenEn.contains("250 rupees"),
+                spokenEn);
+
         System.out.println();
         System.out.println(passed + " passed, " + failures + " failed");
         System.exit(failures == 0 ? 0 : 1);

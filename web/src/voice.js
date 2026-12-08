@@ -5,7 +5,6 @@ import { bridge, toast, saveSettings, store } from './core.js';
 import { analyzeTurn } from './turntaking.js';
 
 export const V = {
-  engine: localStorage.getItem('muse.voiceEngine') || 'auto', // auto | muse | local-gpu | phone | device
   lang: localStorage.getItem('muse.voiceLang') || '',
   speakReplies: localStorage.getItem('muse.voiceSpeak') !== '0',
   listening: false,
@@ -24,20 +23,12 @@ const changed = () => {
 
 export function setVoicePref(k, v) {
   V[k] = v;
-  const key = { engine: 'muse.voiceEngine', lang: 'muse.voiceLang', speakReplies: 'muse.voiceSpeak' }[k];
+  const key = { lang: 'muse.voiceLang', speakReplies: 'muse.voiceSpeak' }[k];
   if (key) localStorage.setItem(key, k === 'speakReplies' ? (v ? '1' : '0') : v);
-  if (k === 'engine') saveSettings({ voiceEngine: v });
   changed();
 }
 
-export function syncVoiceFromSettings(s) {
-  if (!s || typeof s !== 'object') return;
-  if (s.voiceEngine && s.voiceEngine !== V.engine) {
-    V.engine = s.voiceEngine;
-    localStorage.setItem('muse.voiceEngine', s.voiceEngine);
-    changed();
-  }
-}
+export function syncVoiceFromSettings() {}
 
 let cb = null; // { onPartial, onFinal, vad, followup, maxMs }
 let ttsDone = null;
@@ -110,13 +101,11 @@ function finishTurn() {
 }
 
 function invokeNativeListen(c) {
-  const s = store.settings || {};
-  const eng = s.voiceEngine || V.engine || 'auto';
-  const offline = eng === 'device' && bridge.call('offlineSpeechAvailable');
+  const lang = (c && c.lang != null) ? c.lang : (V.lang || '');
   if (bridge.has('listenTurn')) {
-    bridge.call('listenTurn', V.lang || '', !!offline, !!(c && c.followup));
+    bridge.call('listenTurn', lang, false, !!(c && c.followup));
   } else {
-    bridge.call(offline ? 'listenOffline' : 'listen', V.lang || '');
+    bridge.call('listen', lang);
   }
 }
 
@@ -341,7 +330,6 @@ export function speakable(md) {
     .replace(/^\s*\d+\.\s+/gm, '')
     .replace(/\*\*|__|\*|_|~~/g, '')
     .replace(/^\s*\|.*\|\s*$/gm, '')
-    .replace(/₹\s*([\d,]+(?:\.\d+)?)/g, '$1 rupees')
     .replace(/\n{2,}/g, '. ')
     .replace(/\s+/g, ' ')
     .replace(/([.!?:;\u0964])\s*\.(\s|$)/g, '$1$2')
@@ -350,11 +338,11 @@ export function speakable(md) {
   return t;
 }
 
-export function speak(text, done, onBarged) {
+export function speak(text, done, onBarged, langOverride) {
   ttsDone = done || null;
   ttsBarged = onBarged || null;
   V.speaking = true; changed();
-  bridge.call('speak', text, V.lang || V.lastLang || '');
+  bridge.call('speak', text, langOverride || V.lang || V.lastLang || '');
 }
 
 export function stopSpeaking() {

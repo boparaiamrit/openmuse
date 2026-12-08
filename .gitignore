@@ -4,6 +4,7 @@ build/
 keys/
 web/node_modules/
 android/assets/web/
+android/assets/voice/
 *.apk
 *.keystore
 *.pass

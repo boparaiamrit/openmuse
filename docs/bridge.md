@@ -45,8 +45,8 @@ The UI renders `items`; the model's raw API messages are kept on the Java side.
 | `convos` | – | The conversation list changed |
 | `settings` | – | Settings changed (reload them) |
 | `models` | `ok`, `models` (string[]), `spark`, `wonder`, `voice`, `message` | Result of `refreshModels()` / `testKey()` |
-| `neural-tts` | `ready`, `activePackId`, `activeIsKokoro`, `speaker`, `packs`, `speakers`, `downloadingId`, `downloadPercent`, `message` | Progress & pack state from `NeuralTts` (`sherpa-onnx` Kokoro-82M / Piper) |
-| `local-gpu` | `ready`, `activeId`, `backend`, `models`, `downloadingId`, `downloadPercent`, `lastTokPerSec`, `lastLatencyMs`, `message` | Progress & benchmark telemetry from `LocalGpuEngine` (`MediaPipe Backend.GPU`) |
+| `neural-tts` | `supported`, `ready`, `builtinReady`, `hdInstalled`, `activePackId`, `activeLabel`, `speaker`, `downloadingHd`, `downloadPercent`, `message` | State & download progress from `NeuralTts` (built-in Indian neural voice + optional `Kokoro-82M Studio HD`) |
+| `translate-start` / `translate-delta` / `translate-done` | `reqId`, `delta` / `text`, `ok`, `sourceLang`, `targetLang`, `error`, `code` | Token-by-token live translation stream from `Brain.translateLive` |
 
 ## Methods (`window.MuseBridge`)
 
@@ -60,21 +60,20 @@ The UI renders `items`; the model's raw API messages are kept on the Java side.
 | `getConversation(id)` | JSON | `{ id, title, items, busy, phase, model, step }` or `{}`. For the running task this is the live, in-memory copy |
 | `listConversations()` | JSON array | `[{ id, title, updated, preview }]`, newest first |
 | `deleteConversation(id)` | – | |
+| `translateLive(reqId, text, srcLang, tgtLang)` | – | Streams live Indian ⇄ English translation via `translate-start`, `translate-delta`, `translate-done` |
+| `stopTranslate()` | – | Cancels in-flight live translation stream |
 
 ### Settings
 | Method | Returns | Notes |
 |---|---|---|
-| `getSettings()` | JSON | `{ hasKey, keySource: "app"\|"build"\|"none", keyHint: "…abcd", baseUrl, model: "spark"\|"wonder"\|"auto", effort: "minimal"\|"low"\|"medium"\|"high", sparkId, wonderId, voiceId, maxSteps, budgetUsd, spentUsd, policy: "ask"\|"risky"\|"auto", sensitiveScreenshots: bool, voiceEngine, voiceMode, neuralSpeaker, voicePace, bargeIn }` |
+| `getSettings()` | JSON | `{ hasKey, keySource: "app"\|"build"\|"none", keyHint: "…abcd", baseUrl, model: "spark"\|"wonder"\|"auto", effort: "minimal"\|"low"\|"medium"\|"high", sparkId, wonderId, voiceId, maxSteps, budgetUsd, spentUsd, policy: "ask"\|"risky"\|"auto", sensitiveScreenshots: bool, neuralSpeaker, voicePace, bargeIn, translateLang }` |
 | `setSettings(json)` | – | Any subset of the writable fields above |
 | `setApiKey(key)` | `"ok"` or error text | Stored with Android Keystore; never returned to JS |
 | `clearApiKey()` | – | Falls back to the build key, if any |
 | `testKey()` / `refreshModels()` | – | Answer arrives as a `models` event (discovers `spark`, `wonder`, and `voice` model IDs) |
-| `neuralTtsState()` | JSON | Catalog & download/install state of offline Kokoro-82M & Piper studio neural voice packs |
-| `downloadNeuralVoice(packId)` / `cancelNeuralVoiceDownload()` / `selectNeuralVoice(packId)` / `deleteNeuralVoice(packId)` | – | Manages 100% offline `sherpa-onnx` studio neural voice packs (zero API key) |
+| `neuralTtsState()` | JSON | Built-in offline Indian neural voice readiness + optional Kokoro-82M Studio HD install state |
+| `downloadHdVoices()` / `cancelNeuralVoiceDownload()` / `selectNeuralVoice(packId)` / `deleteHdVoices()` | – | Manages optional 126 MB `Kokoro-82M Studio HD` upgrade (`builtin-indian` is bundled inside the APK) |
 | `gpuInfo()` | JSON | `{ hardwareAccelerated, renderer, vendor, glVersion, peakHz, activeHz, agsl, wideColor, pipeline }` |
-| `localGpuState()` | JSON | Catalog & download/load state of on-device Mobile GPU 4B / 2B / 1.5B / 0.5B `.task` models |
-| `downloadLocalGpuModel(id, url)` / `cancelLocalGpuDownload()` / `selectLocalGpuModel(id)` / `deleteLocalGpuModel(id)` / `benchmarkLocalGpu()` | – | Manages MediaPipe `Backend.GPU` on-device Gemma 4 E4B/E2B & Qwen `.task` models |
-| `setHfToken(tok)` / `clearHfToken()` | `"ok"` or error text | Optional Hugging Face read token encrypted in Android Keystore for private `.task` URLs |
 
 ### Phone, voice, bubble, assistant (from Skiff, unchanged)
 `phoneState()`, `phoneControlOn()`, `openAccessibilitySettings()`,

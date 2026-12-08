@@ -10,6 +10,7 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig;
+import com.navree.openmuse.core.AudioUtil;
 import com.navree.openmuse.core.J;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -34,33 +35,22 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * 100% On-Device Studio Human Neural Text-to-Speech via sherpa-onnx (zero API key):
- *   - Kokoro-82M Multilingual INT8 (54 studio voices: Hindi Female/Male hf_alpha, hf_beta,
- *     hm_omega, hm_psi + Studio English af_heart, af_bella, bf_emma, am_fenrir, am_michael)
- *   - Piper Hindi Fast INT8 (20 MB instant Indian voice packs: Priyamvada & Rohan)
+ * Out-of-the-Box Offline Indian Neural Text-to-Speech via sherpa-onnx (zero API key):
+ *   1. Built-in Pack ("builtin-indian", bundled inside assets/voice/builtin-indian.tar.bz2):
+ *      Unpacked automatically on first launch so OpenMuse speaks with a natural
+ *      Indian neural voice (Priyamvada) immediately after install with zero downloads.
+ *   2. Optional Single HD Upgrade ("kokoro-multilang-int8", 126 MB):
+ *      Kokoro-82M Studio Neural (Hindi + English, 9 curated studio voices).
  *
- * Returns 24 kHz / 22.05 kHz float32 PCM slices directly to Voice.java's AudioTrack
- * pipeline so hardware-AEC live barge-in halts playback in <20 ms.
+ * Uses commons-compress 1.21 (zero external dependencies) and catches Throwable
+ * across every background & JNI boundary so no failure can ever crash the app.
  */
 final class NeuralTts {
-
-    static final class Pack {
-        final String id;
-        final String title;
-        final String subtitle;
-        final String url;
-        final int approxMb;
-        final boolean kokoro;
-
-        Pack(String id, String title, String subtitle, String url, int approxMb, boolean kokoro) {
-            this.id = id;
-            this.title = title;
-            this.subtitle = subtitle;
-            this.url = url;
-            this.approxMb = approxMb;
-            this.kokoro = kokoro;
-        }
-    }
+    static final String BUILTIN_ASSET = "voice/builtin-indian.tar.bz2";
+    static final String BUILTIN_ID = "builtin-indian";
+    static final String KOKORO_ID = "kokoro-multilang-int8";
+    private static final String KOKORO_URL =
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2";
 
     static final class Speaker {
         final String id;
@@ -80,45 +70,16 @@ final class NeuralTts {
         }
     }
 
-    /** Downloadable offline neural voice packs (zero API key, Apache-2.0 / MIT weights). */
-    static final List<Pack> PACKS = Collections.unmodifiableList(Arrays.asList(
-            new Pack(
-                    "kokoro-multilang-int8",
-                    "Kokoro-82M Studio Neural (Hindi + English · INT8)",
-                    "Studio human prosody · 9 curated Indian & English voices (Alpha, Omega, Heart, Bella, Fenrir) · 100% offline",
-                    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2",
-                    126,
-                    true
-            ),
-            new Pack(
-                    "piper-hi-priyamvada",
-                    "Piper Indian Neural · Priyamvada (Fast · INT8)",
-                    "20 MB instant download · natural Hindi & Hinglish female neural voice",
-                    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-priyamvada-medium-int8.tar.bz2",
-                    20,
-                    false
-            ),
-            new Pack(
-                    "piper-hi-rohan",
-                    "Piper Indian Neural · Rohan (Fast · INT8)",
-                    "20 MB instant download · natural Hindi & Hinglish male neural voice",
-                    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-rohan-medium-int8.tar.bz2",
-                    20,
-                    false
-            )
-    ));
-
-    /** Verified Kokoro-82M v1.0 speaker IDs (matching generate_voices_bin.py 0..53). */
     static final List<Speaker> SPEAKERS = Collections.unmodifiableList(Arrays.asList(
-            new Speaker("hf_alpha", 31, "Alpha (Indian Female)", "Warm, natural Hindi, Hinglish & Indian English studio voice", "hi", true),
-            new Speaker("hf_beta", 32, "Beta (Indian Female)", "Bright, expressive Hindi & Hinglish conversational voice", "hi", true),
-            new Speaker("hm_omega", 33, "Omega (Indian Male)", "Warm, calm Indian male conversational voice", "hi", false),
-            new Speaker("hm_psi", 34, "Psi (Indian Male)", "Crisp, clear Indian male assistant voice", "hi", false),
-            new Speaker("af_heart", 3, "Heart (Studio English · F)", "Flagship Kokoro studio voice — ultra-human warmth", "en-us", true),
-            new Speaker("af_bella", 2, "Bella (Studio English · F)", "Soft, expressive everyday studio voice", "en-us", true),
-            new Speaker("bf_emma", 21, "Emma (UK English · F)", "Clear British studio articulation", "en-gb", true),
-            new Speaker("am_fenrir", 14, "Fenrir (Studio English · M)", "Deep, composed male studio voice", "en-us", false),
-            new Speaker("am_michael", 16, "Michael (Studio English · M)", "Friendly conversational male studio voice", "en-us", false)
+            new Speaker("hf_alpha", 31, "Alpha (Indian Female)", "Warm studio Hindi, Hinglish & Indian English", "hi", true),
+            new Speaker("hf_beta", 32, "Beta (Indian Female)", "Bright expressive Hindi & Hinglish", "hi", true),
+            new Speaker("hm_omega", 33, "Omega (Indian Male)", "Warm calm Indian male voice", "hi", false),
+            new Speaker("hm_psi", 34, "Psi (Indian Male)", "Crisp clear Indian male voice", "hi", false),
+            new Speaker("af_heart", 3, "Heart (Studio English · F)", "Flagship warm studio English voice", "en-us", true),
+            new Speaker("af_bella", 2, "Bella (Studio English · F)", "Soft expressive English voice", "en-us", true),
+            new Speaker("bf_emma", 21, "Emma (UK English · F)", "Clear British studio voice", "en-gb", true),
+            new Speaker("am_fenrir", 14, "Fenrir (Studio English · M)", "Deep calm male English voice", "en-us", false),
+            new Speaker("am_michael", 16, "Michael (Studio English · M)", "Natural male English voice", "en-us", false)
     ));
 
     static final class AudioSlice {
@@ -152,22 +113,17 @@ final class NeuralTts {
         return SPEAKERS.get(0);
     }
 
-    private static Pack findPack(String id) {
-        for (Pack p : PACKS) if (p.id.equals(id)) return p;
-        return null;
-    }
-
     private final Context ctx;
     private final File baseDir;
     private final Object synthLock = new Object();
+    private final Object unpackLock = new Object();
 
     private OfflineTts engine;
     private String loadedPackId = "";
     private boolean loadedKokoro;
-    private volatile String downloadingId = "";
+    private volatile boolean warmingUp;
+    private volatile boolean downloadingHd;
     private volatile int downloadPercent;
-    private volatile long downloadedBytes;
-    private volatile long totalBytes;
     private volatile boolean cancelDownload;
     private volatile HttpURLConnection activeConn;
     private volatile String lastError = "";
@@ -186,12 +142,68 @@ final class NeuralTts {
         return false;
     }
 
-    private File packDir(Pack p) {
-        return new File(baseDir, p.id);
+    /** Unpacks the built-in 20 MB Indian neural voice in the background right on app launch. */
+    void warmUpAsync() {
+        if (!isSupportedAbi() || warmingUp || isPackInstalled(BUILTIN_ID, false)) return;
+        warmingUp = true;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    ensureBuiltinInstalled();
+                    broadcastState(null, null);
+                } catch (Throwable t) {
+                    AppLog.i("neural-tts warmup: " + t);
+                } finally {
+                    warmingUp = false;
+                }
+            }
+        }, "openmuse-tts-warmup").start();
     }
 
-    private boolean isPackInstalled(Pack p) {
-        File d = packDir(p);
+    private boolean hasBundledAsset() {
+        InputStream in = null;
+        try {
+            in = ctx.getAssets().open(BUILTIN_ASSET);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private void ensureBuiltinInstalled() throws IOException {
+        synchronized (unpackLock) {
+            if (isPackInstalled(BUILTIN_ID, false)) return;
+            File stage = new File(baseDir, BUILTIN_ID + ".tmp");
+            File target = new File(baseDir, BUILTIN_ID);
+            deleteRecursive(stage);
+            stage.mkdirs();
+            long t0 = System.currentTimeMillis();
+            InputStream assetIn = null;
+            try {
+                assetIn = new BufferedInputStream(ctx.getAssets().open(BUILTIN_ASSET), 65536);
+                extractTarBz2(assetIn, stage, false);
+                File root = resolveModelRoot(stage);
+                if (root == null || findOnnxFile(root) == null || !new File(root, "tokens.txt").isFile()) {
+                    throw new IOException("Bundled Indian voice asset incomplete.");
+                }
+                deleteRecursive(target);
+                if (!stage.renameTo(target)) {
+                    throw new IOException("Could not finalize built-in voice folder.");
+                }
+                AppLog.i("neural-tts: unpacked built-in Indian voice in " + (System.currentTimeMillis() - t0) + "ms");
+            } catch (Throwable t) {
+                deleteRecursive(stage);
+                throw new IOException("Built-in voice unpack failed: " + t.getMessage());
+            } finally {
+                try { if (assetIn != null) assetIn.close(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private boolean isPackInstalled(String id, boolean kokoro) {
+        File d = new File(baseDir, id);
         if (!d.isDirectory()) return false;
         File modelRoot = resolveModelRoot(d);
         if (modelRoot == null) return false;
@@ -199,44 +211,35 @@ final class NeuralTts {
         File tokens = new File(modelRoot, "tokens.txt");
         File espeak = new File(modelRoot, "espeak-ng-data");
         if (onnx == null || !tokens.isFile() || !espeak.isDirectory()) return false;
-        if (p.kokoro && !new File(modelRoot, "voices.bin").isFile()) return false;
+        if (kokoro && !new File(modelRoot, "voices.bin").isFile()) return false;
         return true;
     }
 
-    private Pack activePack() {
-        String pref = Prefs.activeNeuralVoicePack(ctx);
-        if (!pref.isEmpty()) {
-            Pack p = findPack(pref);
-            if (p != null && isPackInstalled(p)) return p;
-        }
-        for (Pack p : PACKS) {
-            if (isPackInstalled(p)) return p;
-        }
-        return null;
+    boolean isHdInstalled() {
+        return isPackInstalled(KOKORO_ID, true);
+    }
+
+    boolean isBuiltinAvailable() {
+        return isPackInstalled(BUILTIN_ID, false) || hasBundledAsset();
     }
 
     boolean isReady() {
-        return isSupportedAbi() && activePack() != null;
+        return isSupportedAbi() && (isHdInstalled() || isBuiltinAvailable());
+    }
+
+    private String chooseActivePackId() {
+        String pref = Prefs.activeNeuralVoicePack(ctx);
+        if (KOKORO_ID.equals(pref) && isHdInstalled()) return KOKORO_ID;
+        if (BUILTIN_ID.equals(pref) && isPackInstalled(BUILTIN_ID, false)) return BUILTIN_ID;
+        if (isHdInstalled()) return KOKORO_ID;
+        return BUILTIN_ID;
     }
 
     JSONObject stateJson() {
-        Pack active = activePack();
-        String activeId = active != null ? active.id : "";
-        JSONArray packsArr = new JSONArray();
-        for (Pack p : PACKS) {
-            boolean installed = isPackInstalled(p);
-            packsArr.put(J.o(
-                    "id", p.id,
-                    "title", p.title,
-                    "subtitle", p.subtitle,
-                    "approxMb", p.approxMb,
-                    "kokoro", p.kokoro,
-                    "downloaded", installed,
-                    "active", p.id.equals(activeId),
-                    "downloading", p.id.equals(downloadingId),
-                    "percent", p.id.equals(downloadingId) ? downloadPercent : (installed ? 100 : 0)
-            ));
-        }
+        boolean hdInstalled = isHdInstalled();
+        boolean builtinReady = isBuiltinAvailable();
+        String activeId = hdInstalled && !BUILTIN_ID.equals(Prefs.activeNeuralVoicePack(ctx))
+                ? KOKORO_ID : (builtinReady ? BUILTIN_ID : "");
         JSONArray spkArr = new JSONArray();
         String curSpk = Prefs.neuralSpeaker(ctx);
         for (Speaker s : SPEAKERS) {
@@ -251,17 +254,18 @@ final class NeuralTts {
         }
         return J.o(
                 "supported", isSupportedAbi(),
-                "ready", active != null,
+                "ready", !activeId.isEmpty(),
+                "builtinReady", builtinReady,
+                "hdInstalled", hdInstalled,
                 "activePackId", activeId,
-                "activeIsKokoro", active != null && active.kokoro,
+                "activeLabel", KOKORO_ID.equals(activeId)
+                        ? "Kokoro-82M Studio HD (Hindi & English)"
+                        : "Priyamvada · Built-in Indian Neural Voice",
                 "speaker", curSpk,
                 "pace", (double) Prefs.voicePace(ctx),
-                "downloadingId", downloadingId,
+                "downloadingHd", downloadingHd,
                 "downloadPercent", downloadPercent,
-                "downloadedMb", Math.round(downloadedBytes / (1024.0 * 1024.0)),
-                "totalMb", Math.round(totalBytes / (1024.0 * 1024.0)),
                 "lastError", lastError,
-                "packs", packsArr,
                 "speakers", spkArr
         );
     }
@@ -276,43 +280,41 @@ final class NeuralTts {
         b.broadcast(ev);
     }
 
-    // ------------------------------------------------- Download & .tar.bz2 Stream
+    // ----------------------------------------- Optional Kokoro-82M HD Download
 
-    String startDownload(final String packId) {
-        if (!isSupportedAbi()) return "On-device Neural TTS requires a 64-bit Android phone.";
-        if (!downloadingId.isEmpty()) return "A voice pack download is already running.";
-        final Pack pack = findPack(packId);
-        if (pack == null) return "Unknown neural voice pack.";
+    String startHdDownload() {
+        return startHdDownloadFromUrl(KOKORO_URL);
+    }
 
-        downloadingId = pack.id;
+    String startHdDownloadFromUrl(final String downloadUrl) {
+        if (!isSupportedAbi()) return "Neural TTS requires a 64-bit Android device.";
+        if (downloadingHd) return "Studio HD voice download is already in progress.";
+        downloadingHd = true;
         downloadPercent = 0;
-        downloadedBytes = 0;
-        totalBytes = pack.approxMb * 1024L * 1024L;
         cancelDownload = false;
         lastError = "";
-        broadcastState("Downloading " + pack.title + "…", null);
+        broadcastState("Downloading Kokoro-82M Studio HD Voices…", null);
 
         new Thread(new Runnable() {
             @Override public void run() {
-                runDownloadAndExtract(pack);
+                runHdDownload(downloadUrl);
             }
         }, "openmuse-tts-dl").start();
         return "ok";
     }
 
-    private void runDownloadAndExtract(Pack pack) {
-        File stage = new File(baseDir, pack.id + ".tmp");
-        File target = packDir(pack);
+    private void runHdDownload(String url) {
+        File stage = new File(baseDir, KOKORO_ID + ".tmp");
+        File target = new File(baseDir, KOKORO_ID);
         deleteRecursive(stage);
         stage.mkdirs();
 
         HttpURLConnection c = null;
-        TarArchiveInputStream tar = null;
         try {
-            if (baseDir.getUsableSpace() < (pack.approxMb * 3L + 80L) * 1024L * 1024L) {
-                throw new IOException("Not enough free phone storage for " + pack.title + ".");
+            if (baseDir.getUsableSpace() < 420L * 1024L * 1024L) {
+                throw new IOException("Need at least 420 MB free phone storage for Studio HD Voices.");
             }
-            String curUrl = pack.url;
+            String curUrl = url;
             int redirects = 0;
             while (true) {
                 c = (HttpURLConnection) new URL(curUrl).openConnection();
@@ -320,7 +322,7 @@ final class NeuralTts {
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(45000);
-                c.setRequestProperty("User-Agent", "OpenMuse/0.4");
+                c.setRequestProperty("User-Agent", "OpenMuse/0.5");
                 int code = c.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String loc = c.getHeaderField("Location");
@@ -329,14 +331,12 @@ final class NeuralTts {
                     curUrl = new URL(new URL(curUrl), loc).toString();
                     continue;
                 }
-                if (code >= 400) throw new IOException("Voice download failed (HTTP " + code + ")");
+                if (code >= 400) throw new IOException("Studio voice download failed (HTTP " + code + ")");
                 break;
             }
 
-            long len = c.getContentLengthLong();
-            totalBytes = len > 0 ? len : pack.approxMb * 1024L * 1024L;
-            downloadedBytes = 0L;
-
+            final long total = c.getContentLengthLong() > 0 ? c.getContentLengthLong() : 126L * 1024L * 1024L;
+            final long[] got = {0L};
             final long[] lastEmit = {0L};
             InputStream counted = new FilterInputStream(new BufferedInputStream(c.getInputStream(), 65536)) {
                 @Override public int read() throws IOException {
@@ -351,10 +351,8 @@ final class NeuralTts {
                 }
                 private void step(int n) throws IOException {
                     if (cancelDownload) throw new IOException("Download cancelled.");
-                    downloadedBytes += n;
-                    if (totalBytes > 0) {
-                        downloadPercent = (int) Math.min(98, Math.round((downloadedBytes * 100.0) / totalBytes));
-                    }
+                    got[0] += n;
+                    downloadPercent = (int) Math.min(98, Math.round((got[0] * 100.0) / total));
                     long now = System.currentTimeMillis();
                     if (now - lastEmit[0] > 280L) {
                         lastEmit[0] = now;
@@ -363,12 +361,48 @@ final class NeuralTts {
                 }
             };
 
-            String stageCanon = stage.getCanonicalPath() + File.separator;
-            tar = new TarArchiveInputStream(new BZip2CompressorInputStream(counted));
+            extractTarBz2(counted, stage, true);
+
+            File root = resolveModelRoot(stage);
+            if (root == null || findOnnxFile(root) == null
+                    || !new File(root, "tokens.txt").isFile()
+                    || !new File(root, "voices.bin").isFile()) {
+                throw new IOException("Extracted Studio HD voice archive was incomplete.");
+            }
+            deleteRecursive(target);
+            if (!stage.renameTo(target)) {
+                throw new IOException("Could not finalize Studio HD voice directory.");
+            }
+            Prefs.prefs(ctx).edit().putString("activeNeuralVoicePack", KOKORO_ID).apply();
+            synchronized (synthLock) {
+                unloadLocked();
+            }
+            downloadingHd = false;
+            downloadPercent = 100;
+            broadcastState("Kokoro-82M Studio HD Voices installed and active.", true);
+        } catch (Throwable t) {
+            deleteRecursive(stage);
+            lastError = t.getMessage() == null ? t.toString() : t.getMessage();
+            AppLog.i("neural-tts hd download: " + t.getClass().getSimpleName() + ": " + lastError);
+            downloadingHd = false;
+            broadcastState(lastError, false);
+        } finally {
+            activeConn = null;
+            if (c != null) {
+                try { c.disconnect(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private void extractTarBz2(InputStream src, File stage, boolean checkCancel) throws IOException {
+        String stageCanon = stage.getCanonicalPath() + File.separator;
+        TarArchiveInputStream tar = null;
+        try {
+            tar = new TarArchiveInputStream(new BZip2CompressorInputStream(src));
             TarArchiveEntry entry;
             byte[] buf = new byte[65536];
             while ((entry = tar.getNextTarEntry()) != null) {
-                if (cancelDownload) throw new IOException("Download cancelled.");
+                if (checkCancel && cancelDownload) throw new IOException("Download cancelled.");
                 String name = entry.getName();
                 if (name == null || name.isEmpty()) continue;
                 File outFile = new File(stage, name);
@@ -385,7 +419,7 @@ final class NeuralTts {
                     try {
                         int n;
                         while ((n = tar.read(buf)) > 0) {
-                            if (cancelDownload) throw new IOException("Download cancelled.");
+                            if (checkCancel && cancelDownload) throw new IOException("Download cancelled.");
                             fos.write(buf, 0, n);
                         }
                     } finally {
@@ -393,34 +427,10 @@ final class NeuralTts {
                     }
                 }
             }
-            tar.close();
-            tar = null;
-
-            File root = resolveModelRoot(stage);
-            if (root == null || findOnnxFile(root) == null || !new File(root, "tokens.txt").isFile()) {
-                throw new IOException("Extracted voice archive was incomplete.");
-            }
-            deleteRecursive(target);
-            if (!stage.renameTo(target)) {
-                throw new IOException("Could not finalize voice directory.");
-            }
-            Prefs.prefs(ctx).edit().putString("activeNeuralVoicePack", pack.id).apply();
-            synchronized (synthLock) {
-                unloadLocked();
-            }
-            downloadingId = "";
-            downloadPercent = 100;
-            broadcastState(pack.title + " installed and active (100% offline, zero API key).", true);
-        } catch (Exception e) {
-            deleteRecursive(stage);
-            lastError = e.getMessage() == null ? e.toString() : e.getMessage();
-            AppLog.i("neural-tts download: " + lastError);
-            downloadingId = "";
-            broadcastState(lastError, false);
         } finally {
-            activeConn = null;
-            try { if (tar != null) tar.close(); } catch (Exception ignored) {}
-            if (c != null) c.disconnect();
+            if (tar != null) {
+                try { tar.close(); } catch (Throwable ignored) {}
+            }
         }
     }
 
@@ -428,83 +438,106 @@ final class NeuralTts {
         cancelDownload = true;
         HttpURLConnection c = activeConn;
         if (c != null) {
-            try { c.disconnect(); } catch (Exception ignored) {}
+            try { c.disconnect(); } catch (Throwable ignored) {}
         }
     }
 
     void selectPack(String packId) {
-        Pack p = findPack(packId);
-        if (p == null || !isPackInstalled(p)) return;
-        Prefs.prefs(ctx).edit().putString("activeNeuralVoicePack", p.id).apply();
-        synchronized (synthLock) {
-            if (!p.id.equals(loadedPackId)) unloadLocked();
+        if (KOKORO_ID.equals(packId) && isHdInstalled()) {
+            Prefs.prefs(ctx).edit().putString("activeNeuralVoicePack", KOKORO_ID).apply();
+        } else {
+            Prefs.prefs(ctx).edit().putString("activeNeuralVoicePack", BUILTIN_ID).apply();
         }
-        broadcastState("Switched studio voice engine to " + p.title, true);
+        synchronized (synthLock) {
+            unloadLocked();
+        }
+        broadcastState("Voice engine updated.", true);
     }
 
-    void deletePack(String packId) {
-        Pack p = findPack(packId);
-        if (p == null) return;
+    void deleteHdPack() {
         synchronized (synthLock) {
-            if (p.id.equals(loadedPackId)) unloadLocked();
+            if (KOKORO_ID.equals(loadedPackId)) unloadLocked();
         }
-        deleteRecursive(packDir(p));
-        broadcastState("Removed " + p.title + " from phone storage.", true);
+        deleteRecursive(new File(baseDir, KOKORO_ID));
+        Prefs.prefs(ctx).edit().putString("activeNeuralVoicePack", BUILTIN_ID).apply();
+        broadcastState("Removed Studio HD pack — using Built-in Indian Neural Voice.", true);
     }
 
     // --------------------------------------------------- Synthesis (sherpa-onnx)
 
     AudioSlice synthesize(String sentence, String targetBcp47, String speakerCode, float speed) throws IOException {
-        String clean = sentence == null ? "" : sentence.trim();
-        if (clean.isEmpty()) return null;
-        float clampedSpeed = Math.max(0.75f, Math.min(1.40f, speed <= 0 ? 1.02f : speed));
+        String raw = sentence == null ? "" : sentence.trim();
+        if (raw.isEmpty()) return null;
+        String clean = AudioUtil.toSpokenIndian(raw, targetBcp47);
+        float clampedSpeed = Math.max(0.78f, Math.min(1.35f, speed <= 0 ? 1.02f : speed));
+
+        if (!isPackInstalled(BUILTIN_ID, false) && !isHdInstalled()) {
+            ensureBuiltinInstalled();
+        }
 
         synchronized (synthLock) {
             ensureLoadedLocked();
             if (engine == null) throw new IOException("Neural TTS engine unavailable.");
 
             GeneratedAudio audio;
-            if (loadedKokoro) {
-                Speaker sp = findSpeaker(speakerCode);
-                boolean hindiText = isHindiOrIndic(clean, targetBcp47);
-                int sid = sp.sid;
-                String langCode;
-                if (hindiText) {
-                    langCode = "hi";
-                    // If an English voice is selected while speaking Devanagari Hindi, use matching-gender Indian voice
-                    if (!"hi".equals(sp.kokoroLang) && hasDevanagari(clean)) {
-                        sid = sp.female ? 31 /* hf_alpha */ : 33 /* hm_omega */;
+            try {
+                if (loadedKokoro) {
+                    Speaker sp = findSpeaker(speakerCode);
+                    boolean hindiText = isHindiOrIndic(clean, targetBcp47);
+                    int sid = sp.sid;
+                    String langCode;
+                    if (hindiText) {
+                        langCode = "hi";
+                        if (!"hi".equals(sp.kokoroLang) && hasDevanagari(clean)) {
+                            sid = sp.female ? 31 : 33;
+                        }
+                    } else {
+                        langCode = "en-gb".equals(sp.kokoroLang) ? "en-gb" : "en-us";
                     }
+                    GenerationConfig gc = new GenerationConfig();
+                    gc.setSid(sid);
+                    gc.setSpeed(clampedSpeed);
+                    gc.setSilenceScale(0.22f);
+                    Map<String, String> extra = new HashMap<>();
+                    extra.put("lang", langCode);
+                    gc.setExtra(extra);
+                    audio = engine.generateWithConfig(clean, gc);
                 } else {
-                    // Pure English text: use English phonemization ("en-us" or "en-gb") while keeping chosen speaker's voice timbre!
-                    langCode = "en-gb".equals(sp.kokoroLang) ? "en-gb" : "en-us";
+                    audio = engine.generate(clean, 0, clampedSpeed);
                 }
-                GenerationConfig gc = new GenerationConfig();
-                gc.setSid(sid);
-                gc.setSpeed(clampedSpeed);
-                gc.setSilenceScale(0.22f);
-                Map<String, String> extra = new HashMap<>();
-                extra.put("lang", langCode);
-                gc.setExtra(extra);
-                audio = engine.generateWithConfig(clean, gc);
-            } else {
-                audio = engine.generate(clean, 0, clampedSpeed);
+            } catch (Throwable t) {
+                throw new IOException("Neural synthesis error: " + t.getMessage());
             }
 
             if (audio == null || audio.getSamples() == null || audio.getSamples().length == 0) {
                 throw new IOException("Neural TTS generated empty audio.");
             }
-            return new AudioSlice(audio.getSamples(), audio.getSampleRate());
+            float[] samples = audio.getSamples();
+            int sr = audio.getSampleRate();
+            float peak = 0f;
+            for (int i = 0; i < samples.length; i += 16) {
+                float a = Math.abs(samples[i]);
+                if (a > peak) peak = a;
+            }
+            long durMs = sr > 0 ? (samples.length * 1000L / sr) : 0L;
+            AppLog.i(String.format(Locale.US, "neural-tts: synth pack=%s sr=%d samples=%d durMs=%d peak=%.3f",
+                    loadedPackId, sr, samples.length, durMs, peak));
+            return new AudioSlice(samples, sr);
         }
     }
 
     private void ensureLoadedLocked() throws IOException {
-        Pack pack = activePack();
-        if (pack == null) throw new IOException("No studio neural voice pack downloaded yet.");
-        if (engine != null && pack.id.equals(loadedPackId)) return;
+        String wantId = chooseActivePackId();
+        boolean kokoro = KOKORO_ID.equals(wantId);
+        if (!isPackInstalled(wantId, kokoro)) {
+            ensureBuiltinInstalled();
+            wantId = BUILTIN_ID;
+            kokoro = false;
+        }
+        if (engine != null && wantId.equals(loadedPackId)) return;
 
         unloadLocked();
-        File root = resolveModelRoot(packDir(pack));
+        File root = resolveModelRoot(new File(baseDir, wantId));
         if (root == null) throw new IOException("Voice pack folder missing.");
         File onnx = findOnnxFile(root);
         if (onnx == null) throw new IOException("ONNX voice model missing.");
@@ -517,7 +550,7 @@ final class NeuralTts {
             modelCfg.setProvider("cpu");
             modelCfg.setDebug(false);
 
-            if (pack.kokoro) {
+            if (kokoro) {
                 OfflineTtsKokoroModelConfig k = new OfflineTtsKokoroModelConfig();
                 k.setModel(onnx.getAbsolutePath());
                 k.setVoices(new File(root, "voices.bin").getAbsolutePath());
@@ -550,9 +583,9 @@ final class NeuralTts {
             cfg.setSilenceScale(0.22f);
 
             engine = new OfflineTts(null, cfg);
-            loadedPackId = pack.id;
-            loadedKokoro = pack.kokoro;
-            AppLog.i("neural-tts: loaded " + pack.id + " (" + threads + " threads) in " + (System.currentTimeMillis() - t0) + "ms");
+            loadedPackId = wantId;
+            loadedKokoro = kokoro;
+            AppLog.i("neural-tts: loaded " + wantId + " (" + threads + " threads) in " + (System.currentTimeMillis() - t0) + "ms");
         } catch (Throwable t) {
             unloadLocked();
             lastError = "Could not initialize Neural TTS: " + t.getMessage();
@@ -568,8 +601,6 @@ final class NeuralTts {
         loadedPackId = "";
         loadedKokoro = false;
     }
-
-    // ----------------------------------------------------------------- Helpers
 
     private static File resolveModelRoot(File dir) {
         if (dir == null || !dir.isDirectory()) return null;

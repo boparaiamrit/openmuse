@@ -22,8 +22,44 @@ public final class AudioUtil {
     /** All 22 scheduled Indian languages + English (India, US, UK). */
     public static final Map<String, String> LANGUAGES;
     private static final Map<String, String> ALIASES = new HashMap<>();
+    private static final Map<String, String> HINGLISH_PHONETIC = new HashMap<>();
 
     static {
+        String[][] hp = {
+                {"namaste", "नमस्ते"}, {"namaskar", "नमस्कार"}, {"haan", "हाँ"}, {"han", "हाँ"},
+                {"hanji", "हाँ जी"}, {"haanji", "हाँ जी"}, {"ji", "जी"}, {"main", "मैं"},
+                {"mein", "में"}, {"hoon", "हूँ"}, {"hun", "हूँ"}, {"hai", "है"}, {"hain", "हैं"},
+                {"tha", "था"}, {"thi", "थी"}, {"theek", "ठीक"}, {"thik", "ठीक"},
+                {"acha", "अच्छा"}, {"achha", "अच्छा"}, {"accha", "अच्छा"}, {"sahi", "सही"},
+                {"badhiya", "बढ़िया"}, {"badiya", "बढ़िया"}, {"aur", "और"}, {"ya", "या"},
+                {"par", "पर"}, {"lekin", "लेकिन"}, {"magar", "मगर"}, {"nahi", "नहीं"},
+                {"nahin", "नहीं"}, {"mat", "मत"}, {"kya", "क्या"}, {"kaise", "कैसे"},
+                {"kab", "कब"}, {"kahan", "कहाँ"}, {"kyun", "क्यों"}, {"kitna", "कितना"},
+                {"kitne", "कितने"}, {"kaun", "कौन"}, {"mera", "मेरा"}, {"meri", "मेरी"},
+                {"mere", "मेरे"}, {"aap", "आप"}, {"aapka", "आपका"}, {"aapke", "आपके"},
+                {"aapki", "आपकी"}, {"apna", "अपना"}, {"apni", "अपनी"}, {"tum", "तुम"},
+                {"tumhara", "तुम्हारा"}, {"ko", "को"}, {"ka", "का"}, {"ki", "की"}, {"ke", "के"},
+                {"se", "से"}, {"pe", "पे"}, {"liye", "लिए"}, {"karo", "करो"}, {"kar", "कर"},
+                {"karna", "करना"}, {"kardo", "कर दो"}, {"kiya", "किया"}, {"diya", "दिया"},
+                {"liya", "लिया"}, {"gaya", "गया"}, {"gayi", "गई"}, {"gaye", "गए"},
+                {"ho", "हो"}, {"hua", "हुआ"}, {"raha", "रहा"}, {"rahi", "रही"}, {"rahe", "रहे"},
+                {"sun", "सुन"}, {"suno", "सुनो"}, {"bolo", "बोलो"}, {"boliye", "बोलिए"},
+                {"batao", "बताओ"}, {"bataiye", "बताइए"}, {"bata", "बता"}, {"bhejo", "भेजो"},
+                {"bhej", "भेज"}, {"kholo", "खोलो"}, {"khol", "खोल"}, {"chalao", "चलाओ"},
+                {"band", "बंद"}, {"ruko", "रुको"}, {"ruk", "रुक"}, {"jao", "जाओ"},
+                {"bas", "बस"}, {"rehne", "रहने"}, {"chhod", "छोड़"}, {"zara", "ज़रा"},
+                {"thoda", "थोड़ा"}, {"aaram", "आराम"}, {"abhi", "अभी"}, {"aaj", "आज"},
+                {"kal", "कल"}, {"subah", "सुबह"}, {"shaam", "शाम"}, {"raat", "रात"},
+                {"ghar", "घर"}, {"pahunch", "पहुँच"}, {"jaunga", "जाऊँगा"}, {"jaungi", "जाऊँगी"},
+                {"kaam", "काम"}, {"bhasha", "भाषा"}, {"baat", "बात"}, {"kuch", "कुछ"},
+                {"sab", "सब"}, {"bahut", "बहुत"}, {"bohot", "बहुत"}, {"jaldi", "जल्दी"},
+                {"mummy", "मम्मी"}, {"papa", "पापा"}, {"bhai", "भाई"}, {"bhaiya", "भैया"},
+                {"didi", "दीदी"}, {"yaar", "यार"}, {"dost", "दोस्त"}, {"shukriya", "शुक्रिया"},
+                {"dhanyavaad", "धन्यवाद"}, {"dhanyavad", "धन्यवाद"}, {"zaroor", "ज़रूर"},
+                {"kabhi", "कभी"}, {"bhi", "भी"}, {"baaki", "बाकी"}, {"itna", "इतना"},
+                {"openmuse", "ओपनम्यूज़"}
+        };
+        for (String[] pair : hp) HINGLISH_PHONETIC.put(pair[0], pair[1]);
         Map<String, String> m = new LinkedHashMap<>();
         m.put("en-IN", "English");
         m.put("hi-IN", "Hindi");
@@ -172,6 +208,40 @@ public final class AudioUtil {
     private static boolean endsWithAbbrev(StringBuilder sb) {
         String s = sb.toString().trim().toLowerCase(Locale.ROOT);
         return s.endsWith("rs.") || s.endsWith("mr.") || s.endsWith("ms.") || s.endsWith("dr.") || s.endsWith("st.");
+    }
+
+    /**
+     * Prepares spoken reply text for Indian neural TTS: converts ₹ amounts and
+     * Roman Hinglish words ("main", "hoon", "hai", "achha") into native Devanagari
+     * when speaking Hindi/Hinglish so vowels & consonants sound genuinely Indian
+     * instead of Americanized ("Mayn gar..."), while preserving English terms.
+     */
+    public static String toSpokenIndian(String text, String langHint) {
+        if (text == null || text.isEmpty()) return "";
+        boolean hindiMode = "hi-IN".equals(langHint) || TurnTaking.detectLanguageHint(text, langHint == null ? "en-IN" : langHint).equals("hi-IN");
+        String s = text.replaceAll("₹\\s*([\\d,]+(?:\\.\\d+)?)", hindiMode ? "$1 रुपये" : "$1 rupees");
+        if (!hindiMode) return s;
+
+        StringBuilder out = new StringBuilder(s.length() + 16);
+        int i = 0, n = s.length();
+        while (i < n) {
+            char c = s.charAt(i);
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+                int start = i;
+                while (i < n) {
+                    char ch = s.charAt(i);
+                    if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) i++;
+                    else break;
+                }
+                String word = s.substring(start, i);
+                String repl = HINGLISH_PHONETIC.get(word.toLowerCase(Locale.ROOT));
+                out.append(repl != null ? repl : word);
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
     }
 
     /** Encodes 16-bit signed mono little-endian PCM samples into a standard 44-byte RIFF WAV byte array. */

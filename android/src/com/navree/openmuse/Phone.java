@@ -11,7 +11,9 @@ import android.text.TextUtils;
 import com.navree.openmuse.core.Agent;
 import com.navree.openmuse.core.AudioUtil;
 import com.navree.openmuse.core.J;
+import com.navree.openmuse.core.MetaClient;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Arrays;
@@ -42,25 +44,38 @@ final class Phone implements Agent.Phone {
     static JSONObject translateText(Context c, JSONObject args) {
         JSONObject a = args == null ? new JSONObject() : args;
         String text = a.optString("text", "").trim();
-        String tgt = a.optString("target_language", "hi-IN").trim();
+        String tgt = AudioUtil.normalizeLanguage(a.optString("target_language", "hi-IN").trim(), "hi-IN");
         String src = a.optString("source_language", "auto").trim();
-        String style = a.optString("style", "code-mixed").trim();
+        String style = a.optString("style", "colloquial").trim();
         if (text.isEmpty()) return J.o("ok", false, "error", "Missing text to translate.");
 
-        LocalGpuEngine gpu = LocalGpuEngine.get(c);
-        if (gpu.isReady() && Prefs.preferLocalGpuTranslate(c)) {
-            try {
-                LocalGpuEngine.TranslateResult r = gpu.translate(text, src, tgt, style);
-                return J.o("ok", true, "translated", r.text, "target_language", r.targetLanguageCode,
-                        "source_language", r.sourceLanguageCode, "model", r.model, "onDeviceGpu", true);
-            } catch (Exception gpuErr) {
-                AppLog.i("local-gpu translate fallback: " + gpuErr.getMessage());
-            }
+        String key = Prefs.apiKey(c);
+        String tgtName = AudioUtil.languageName(tgt);
+        if (key.isEmpty()) {
+            return J.o("ok", true, "fallback", true, "target_language", tgt,
+                    "note", "Translate directly into natural, everyday " + tgtName + " (" + style + ").");
         }
-
-        String langName = AudioUtil.languageName(tgt);
-        return J.o("ok", true, "fallback", true, "target_language", AudioUtil.normalizeLanguage(tgt, "hi-IN"),
-                "note", "No on-device GPU model is downloaded yet — translate directly into natural, everyday " + langName + " (" + style + ") yourself.");
+        try {
+            MetaClient mc = new MetaClient(Prefs.baseUrl(c), key);
+            String model = Prefs.prefs(c).getString("sparkId", "muse-spark-1.3");
+            String srcClause = (src.isEmpty() || "auto".equalsIgnoreCase(src))
+                    ? "the source language"
+                    : AudioUtil.languageName(src);
+            String sys = "Translate from " + srcClause + " into natural, authentic Indian " + tgtName
+                    + " (" + style + " tone). Output ONLY the translated text without quotes or explanation.";
+            JSONArray msgs = new JSONArray()
+                    .put(J.o("role", "system", "content", sys))
+                    .put(J.o("role", "user", "content", text));
+            MetaClient.Completion comp = mc.complete(J.o("model", model, "messages", msgs, "stream", false), null);
+            String out = comp.text.toString().trim();
+            if (!out.isEmpty()) {
+                return J.o("ok", true, "translated", out, "target_language", tgt, "model", model);
+            }
+        } catch (Throwable t) {
+            AppLog.i("translate_text tool fallback: " + t.getMessage());
+        }
+        return J.o("ok", true, "fallback", true, "target_language", tgt,
+                "note", "Translate directly into natural, everyday " + tgtName + " (" + style + ").");
     }
 
     /** A short line about the phone for the start of each task. */

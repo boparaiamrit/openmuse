@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 import com.navree.openmuse.core.Agent;
+import com.navree.openmuse.core.AudioUtil;
 import com.navree.openmuse.core.MetaClient;
 
 import org.json.JSONObject;
@@ -25,8 +26,8 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /**
  * App settings, Meta Model API key (encrypted with an AES-256-GCM key that
- * never leaves Android Keystore), Muse Voice + Studio Neural TTS preferences,
- * Mobile GPU model preferences, and the monthly spend counter.
+ * never leaves Android Keystore), built-in Indian Neural TTS preferences,
+ * live translation language preference, and the monthly spend counter.
  */
 final class Prefs {
     private Prefs() {}
@@ -110,36 +111,18 @@ final class Prefs {
         return "";
     }
 
-    // ----------------------------------------- Hugging Face token & Local GPU
-
-    static String setHfToken(Context c, String token) { return storeEncrypted(c, "hfToken", token, 8); }
-    static void clearHfToken(Context c) { clearEncrypted(c, "hfToken"); }
-    static String hfToken(Context c) { return loadEncrypted(c, "hfToken"); }
-    static boolean hasHfToken(Context c) { return !hfToken(c).isEmpty(); }
-    static String hfTokenHint(Context c) {
-        return hasHfToken(c) ? "…" + prefs(c).getString("hfTokenHint", "") : "";
-    }
-
-    static String activeLocalGpuModel(Context c) { return prefs(c).getString("activeLocalGpuModel", ""); }
-    static String customLocalGpuUrl(Context c) { return prefs(c).getString("customLocalGpuUrl", ""); }
-    static boolean preferLocalGpuTranslate(Context c) { return prefs(c).getBoolean("preferLocalGpuTranslate", true); }
-
-    // ------------------------- Muse Voice Transcribe & Studio Neural TTS
+    // ------------------------- Voice, Neural TTS & Live Translation
 
     static String baseUrl(Context c) { return prefs(c).getString("baseUrl", MetaClient.DEFAULT_BASE); }
     static String voiceModelId(Context c) { return prefs(c).getString("voiceId", MetaClient.DEFAULT_VOICE_MODEL); }
-    static String voiceEngine(Context c) {
-        String v = prefs(c).getString("voiceEngine", "auto");
-        return v.matches("auto|muse|local-gpu|phone|device") ? v : "auto";
-    }
-    static String voiceMode(Context c) {
-        String m = prefs(c).getString("voiceMode", "codemix");
-        return m.matches("codemix|transcribe|translate") ? m : "codemix";
-    }
     static String activeNeuralVoicePack(Context c) { return prefs(c).getString("activeNeuralVoicePack", ""); }
     static String neuralSpeaker(Context c) { return NeuralTts.normalizeSpeaker(prefs(c).getString("neuralSpeaker", "hf_alpha")); }
-    static float voicePace(Context c) { return Math.max(0.75f, Math.min(1.35f, prefs(c).getFloat("voicePace", 1.03f))); }
+    static float voicePace(Context c) { return Math.max(0.78f, Math.min(1.35f, prefs(c).getFloat("voicePace", 1.02f))); }
     static boolean bargeIn(Context c) { return prefs(c).getBoolean("bargeIn", true); }
+    static String translateLang(Context c) {
+        String code = AudioUtil.normalizeLanguage(prefs(c).getString("translateLang", "hi-IN"), "hi-IN");
+        return code.startsWith("en") ? "hi-IN" : code;
+    }
 
     // ------------------------------------------------------------- settings
 
@@ -161,17 +144,10 @@ final class Prefs {
             o.put("spentUsd", spent(c));
             o.put("policy", PhoneTools.policy(c));
             o.put("sensitiveScreenshots", p.getBoolean("sensitiveScreenshots", false));
-            // Muse Voice & On-Device Kokoro Neural TTS
-            o.put("voiceEngine", voiceEngine(c));
-            o.put("voiceMode", voiceMode(c));
             o.put("neuralSpeaker", neuralSpeaker(c));
             o.put("voicePace", (double) voicePace(c));
             o.put("bargeIn", bargeIn(c));
-            // Mobile GPU
-            o.put("preferLocalGpuTranslate", preferLocalGpuTranslate(c));
-            o.put("customLocalGpuUrl", customLocalGpuUrl(c));
-            o.put("hasHfToken", hasHfToken(c));
-            o.put("hfTokenHint", hfTokenHint(c));
+            o.put("translateLang", translateLang(c));
         } catch (Exception ignored) {}
         return o;
     }
@@ -185,29 +161,16 @@ final class Prefs {
             if (err != null) return err;
             e.putString("baseUrl", b.isEmpty() ? MetaClient.DEFAULT_BASE : b);
         }
-        if (o.has("voiceEngine")) {
-            String v = o.optString("voiceEngine");
-            if (v.matches("auto|muse|local-gpu|phone|device")) e.putString("voiceEngine", v);
-        }
-        if (o.has("voiceMode")) {
-            String m = o.optString("voiceMode");
-            if (m.matches("codemix|transcribe|translate")) e.putString("voiceMode", m);
-        }
         if (o.has("neuralSpeaker")) {
             e.putString("neuralSpeaker", NeuralTts.normalizeSpeaker(o.optString("neuralSpeaker")));
         }
         if (o.has("voicePace")) {
-            e.putFloat("voicePace", (float) Math.max(0.75, Math.min(1.35, o.optDouble("voicePace", 1.03))));
+            e.putFloat("voicePace", (float) Math.max(0.78, Math.min(1.35, o.optDouble("voicePace", 1.02))));
         }
         if (o.has("bargeIn")) e.putBoolean("bargeIn", o.optBoolean("bargeIn", true));
-        if (o.has("preferLocalGpuTranslate")) e.putBoolean("preferLocalGpuTranslate", o.optBoolean("preferLocalGpuTranslate", true));
-        if (o.has("customLocalGpuUrl")) {
-            String u = o.optString("customLocalGpuUrl").trim();
-            if (!u.isEmpty()) {
-                String err = MetaClient.validateBase(u);
-                if (err != null) return err;
-            }
-            e.putString("customLocalGpuUrl", u);
+        if (o.has("translateLang")) {
+            String tl = AudioUtil.normalizeLanguage(o.optString("translateLang"), "hi-IN");
+            if (!tl.startsWith("en")) e.putString("translateLang", tl);
         }
         if (o.has("model")) {
             String m = o.optString("model");
