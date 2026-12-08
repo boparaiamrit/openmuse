@@ -1,122 +1,120 @@
-/* Mo, the OpenMuse mascot. Poses per state are CSS; see mascot.js. */
-.mo { position: relative; display: inline-grid; place-items: center; width: var(--size); height: var(--size); flex: none;
-  padding: 0; border: 0; background: none; color: inherit; -webkit-tap-highlight-color: transparent; }
+/* Muse Core — machined obsidian & solar-amber kinetic AI core. Zero purple. */
+.mo {
+  position: relative; display: inline-grid; place-items: center;
+  width: var(--size); height: var(--size); flex: none;
+  padding: 0; border: 0; background: none; color: #F59E0B;
+  -webkit-tap-highlight-color: transparent;
+}
 button.mo { cursor: pointer; border-radius: 50%; }
-button.mo:focus-visible { outline: 2px solid #ff5ca8; outline-offset: 4px; }
+button.mo:focus-visible { outline: 2px solid #F59E0B; outline-offset: 4px; }
+button.mo:active .mo-chassis { transform: scale(0.95); }
 .mo-svg, .mo canvas { position: relative; display: block; overflow: visible; }
 
-/* the aurora glow behind Mo */
-.mo-aura { position: absolute; inset: -22%; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(closest-side, rgba(124, 92, 255, 0.5), rgba(255, 92, 168, 0.28) 48%, rgba(255, 181, 71, 0.1) 72%, transparent);
-  opacity: 0.75; transform: scale(0.92); transition: opacity 0.5s ease, transform 0.5s ease, filter 0.5s ease;
-  animation: mo-aura 5s ease-in-out infinite; }
-.mo.s-listening .mo-aura { opacity: calc(0.8 + var(--lvl, 0) * 0.2); transform: scale(calc(1 + var(--lvl, 0) * 0.18)); animation: none; transition-duration: 0.15s; }
-.mo.s-thinking .mo-aura, .mo.s-acting .mo-aura { opacity: 0.95; }
-.mo.s-asking .mo-aura { background: radial-gradient(closest-side, rgba(255, 181, 71, 0.5), rgba(255, 140, 90, 0.22) 55%, transparent); }
-.mo.s-error .mo-aura { background: radial-gradient(closest-side, rgba(255, 92, 122, 0.38), rgba(160, 50, 80, 0.16) 55%, transparent); opacity: 0.6; animation: none; }
-.mo.s-happy .mo-aura { opacity: 1; transform: scale(1.08); }
-
-/* transform origins for SVG parts */
-:where(.mo-svg) :where(g, ellipse, path, text, circle) { transform-box: fill-box; transform-origin: center; }
-.mo-svg { --px: var(--gx, 1.5); --py: var(--gy, 0.5); }
-
-.mo-float { animation: mo-float 3.8s ease-in-out infinite; transform-box: view-box; transform-origin: 50% 50%; }
-.mo-body { transform-origin: 50% 100%; transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); animation: mo-breathe 3.8s ease-in-out infinite; }
-.mo-tint { opacity: 0; transition: opacity 0.45s ease; }
-.mo-eye { transition: transform 0.25s ease; }
-.mo-pupil { transform: translate(calc(var(--px) * 1px), calc(var(--py) * 1px)); transition: transform 0.35s cubic-bezier(0.3, 1.3, 0.5, 1); }
-.mo-lids { opacity: 0; transform: translateY(-3px); transition: opacity 0.3s ease, transform 0.3s ease; }
-.mo-happy { opacity: 0; transform: scale(0.6); transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
-.mo-mouth { transform: scale(0); transition: transform 0.2s ease; }
-.mo-waves path, .mo-talk path { opacity: 0; transition: opacity 0.3s ease, transform 0.2s ease-out; }
-.mo-orbit { opacity: 0; transform: scale(0.8); transition: opacity 0.4s ease, transform 0.4s ease; }
-.mo-spark { transition: opacity 0.35s ease, transform 0.4s ease, filter 0.4s ease; animation: mo-twinkle 3.2s ease-in-out infinite; }
-.mo-q { opacity: 0; transform: scale(0.4) rotate(-20deg); transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
-.mo-burst path { opacity: 0; }
-.mo-pointer { opacity: 0; transform: translate(6px, 6px) scale(0.6); transition: opacity 0.3s ease, transform 0.35s ease; }
-
-/* blink (class flipped by JS) */
-.mo-svg.blink .mo-eye { transform: scaleY(0.1); transition-duration: 0.07s; }
-
-/* ---- listening: eyes wide, ripples follow the mic level ---- */
-.mo.s-listening .mo-eye { transform: scale(1.1); }
-.mo.s-listening .mo-svg { --px: 0.5; --py: 0; }
-.mo.s-listening .mo-body { transform: scale(calc(1 + var(--lvl, 0) * 0.05)); animation: none; }
-.mo.s-listening .mo-waves .w1 { opacity: calc(0.45 + var(--lvl, 0) * 0.55); }
-.mo.s-listening .mo-waves .w2 { opacity: calc(0.18 + var(--lvl, 0) * 0.6); }
-.mo.s-listening .mo-waves .l { transform: translateX(calc(var(--lvl, 0) * -5px)) scaleY(calc(1 + var(--lvl, 0) * 0.25)); }
-.mo.s-listening .mo-waves .r { transform: translateX(calc(var(--lvl, 0) * 5px)) scaleY(calc(1 + var(--lvl, 0) * 0.25)); }
-.mo.s-listening .mo-float { animation-duration: 2.4s; }
-
-/* ---- thinking: glance up-right, the spark orbits ---- */
-.mo.s-thinking .mo-svg { --px: 2.6; --py: -3.4; }
-.mo.s-thinking .mo-orbit { opacity: 0.5; transform: scale(1); }
-.mo.s-thinking .mo-spark { animation: mo-orbit 2.6s linear infinite; }
-
-/* ---- acting: lean in, a glowing pointer taps ---- */
-.mo.s-acting .mo-body { transform: rotate(-7deg) translateX(-2px); animation: none; }
-.mo.s-acting .mo-svg { --px: 3.2; --py: 2.8; }
-.mo.s-acting .mo-pointer { opacity: 1; transform: none; }
-.mo.s-acting .mo-pointer .dot { animation: mo-tap 1.1s ease-in-out infinite; }
-.mo.s-acting .mo-pointer .ring { animation: mo-ripple 1.1s ease-out infinite; }
-.mo.s-acting .mo-spark { opacity: 0.55; transform: scale(0.85); animation: none; }
-.mo.s-acting .mo-float { animation-duration: 1.6s; }
-
-/* ---- speaking: the mouth moves, sound waves ---- */
-.mo.s-speaking .mo-mouth { transform: scale(1); animation: mo-talk 0.42s ease-in-out infinite alternate; }
-.mo.s-speaking .mo-talk .t1 { animation: mo-wave 1s ease-out infinite; }
-.mo.s-speaking .mo-talk .t2 { animation: mo-wave 1s ease-out 0.25s infinite; }
-.mo.s-speaking .mo-svg { --px: 0.8; --py: 0.4; }
-
-/* ---- asking: head tilt, amber, the spark becomes "?" ---- */
-.mo.s-asking .mo-body { transform: rotate(7deg); }
-.mo.s-asking .mo-tint.amber { opacity: 0.9; }
-.mo.s-asking .mo-svg { --px: -1.6; --py: -2.6; }
-.mo.s-asking .mo-spark { opacity: 0; transform: scale(0.4); animation: none; }
-.mo.s-asking .mo-q { opacity: 1; transform: none; animation: mo-bob 1.6s ease-in-out infinite; }
-
-/* ---- happy: ^ ^ eyes, sparkles burst ---- */
-.mo.s-happy .mo-eye { opacity: 0; transform: scaleY(0.2); }
-.mo.s-happy .mo-happy { opacity: 1; transform: none; }
-.mo.s-happy .mo-body { animation: mo-hop 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 1; }
-.mo.s-happy .mo-burst path { animation: mo-burst 1.1s ease-out 1 both; }
-.mo.s-happy .mo-burst .b2 { animation-delay: 0.08s; }
-.mo.s-happy .mo-burst .b3 { animation-delay: 0.16s; }
-.mo.s-happy .mo-burst .b4 { animation-delay: 0.24s; }
-
-/* ---- error: droopy eyes, pink-red ---- */
-.mo.s-error .mo-tint.err { opacity: 0.94; }
-.mo.s-error .mo-lids { opacity: 1; transform: none; }
-.mo.s-error .mo-svg { --px: 0; --py: 2.6; }
-.mo.s-error .mo-body { transform: scaleY(0.97); animation: none; }
-.mo.s-error .mo-spark { opacity: 0.35; filter: grayscale(1) brightness(0.45); animation: none; }
-.mo.s-error .mo-float { animation-duration: 6s; }
-
-@keyframes mo-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-@keyframes mo-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.015, 0.985); } }
-@keyframes mo-aura { 0%, 100% { opacity: 0.68; transform: scale(0.9); } 50% { opacity: 0.85; transform: scale(0.98); } }
-@keyframes mo-twinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.12) rotate(8deg); } }
-@keyframes mo-orbit {
-  0% { transform: translate(0, 21px) scale(1); }
-  12.5% { transform: translate(-24px, 19px) scale(0.95); }
-  25% { transform: translate(-35px, 13.5px) scale(0.85); }
-  37.5% { transform: translate(-24px, 8px) scale(0.75); }
-  50% { transform: translate(0, 6px) scale(0.68); }
-  62.5% { transform: translate(24px, 8px) scale(0.75); }
-  75% { transform: translate(35px, 13.5px) scale(0.85); }
-  87.5% { transform: translate(24px, 19px) scale(0.95); }
-  100% { transform: translate(0, 21px) scale(1); }
+/* Calibrated warm-amber / emerald / cyan ambient bloom */
+.mo-aura {
+  position: absolute; inset: -16%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(245, 158, 11, 0.28), rgba(245, 158, 11, 0.08) 54%, transparent 78%);
+  opacity: 0.72; transform: scale(0.94);
+  transition: opacity 0.45s ease, transform 0.45s ease, background 0.45s ease;
+  animation: mo-aura 4.8s ease-in-out infinite;
 }
-@keyframes mo-tap { 0%, 55%, 100% { transform: scale(1); } 30% { transform: scale(0.72) translate(-1px, -1px); } }
-@keyframes mo-ripple { 0%, 25% { transform: scale(0.4); opacity: 0; } 32% { opacity: 0.9; } 100% { transform: scale(2.1); opacity: 0; } }
-@keyframes mo-talk { 0% { transform: scale(1, 0.35); } 50% { transform: scale(0.9, 1); } 100% { transform: scale(1.1, 0.6); } }
-@keyframes mo-wave { 0% { opacity: 0; transform: translateX(-2px); } 30% { opacity: 0.85; } 100% { opacity: 0; transform: translateX(3px); } }
-@keyframes mo-bob { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-2px) rotate(6deg); } }
-@keyframes mo-hop { 0% { transform: translateY(0) scale(1, 1); } 30% { transform: translateY(-7px) scale(0.96, 1.05); } 60% { transform: translateY(0) scale(1.05, 0.95); } 100% { transform: none; } }
-@keyframes mo-burst { 0% { opacity: 0; transform: scale(0.2); } 30% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(0.6) rotate(45deg); } }
+.mo.s-listening .mo-aura {
+  background: radial-gradient(closest-side, rgba(245, 158, 11, 0.44), rgba(16, 185, 129, 0.14) 55%, transparent 80%);
+  opacity: calc(0.75 + var(--lvl, 0) * 0.25);
+  transform: scale(calc(0.98 + var(--lvl, 0) * 0.18));
+  animation: none; transition-duration: 0.14s;
+}
+.mo.s-thinking .mo-aura {
+  background: radial-gradient(closest-side, rgba(56, 189, 248, 0.30), rgba(245, 158, 11, 0.10) 56%, transparent 80%);
+  opacity: 0.9;
+}
+.mo.s-acting .mo-aura {
+  background: radial-gradient(closest-side, rgba(245, 158, 11, 0.38), rgba(251, 191, 36, 0.12) 56%, transparent 80%);
+  opacity: 0.95;
+}
+.mo.s-happy .mo-aura {
+  background: radial-gradient(closest-side, rgba(16, 185, 129, 0.38), rgba(245, 158, 11, 0.12) 56%, transparent 80%);
+  opacity: 1; transform: scale(1.06);
+}
+.mo.s-error .mo-aura {
+  background: radial-gradient(closest-side, rgba(239, 68, 68, 0.34), rgba(153, 27, 27, 0.12) 56%, transparent 80%);
+  opacity: 0.75; animation: none;
+}
+
+:where(.mo-svg) :where(g, circle, rect, path, ellipse) { transform-box: fill-box; transform-origin: center; }
+.mo-svg { --px: var(--gx, 0); --py: var(--gy, 0); }
+
+.mo-float { transform-box: view-box; transform-origin: 60px 60px; animation: mo-float 4.2s ease-in-out infinite; }
+.mo-chassis { transform-box: view-box; transform-origin: 60px 60px; transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+.mo-dial { transform-box: view-box; transform-origin: 60px 60px; opacity: 0.42; transition: opacity 0.35s ease, stroke 0.35s ease; animation: mo-spin 22s linear infinite; }
+
+.mo-visor { transform: translate(calc(var(--px) * 1px), calc(var(--py) * 1px)); transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+.mo-eye { fill: #FDE68A; filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.65)); transition: transform 0.22s ease, fill 0.3s ease, opacity 0.2s ease; }
+.mo-svg.blink .mo-eye { transform: scaleY(0.12); transition-duration: 0.07s; }
+
+.mo-happy { stroke: #34D399; opacity: 0; transform: scale(0.7); transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.mo-err-eyes { stroke: #F87171; opacity: 0; transition: opacity 0.2s ease; }
+.mo-eq { opacity: 0; fill: #FBBF24; transition: opacity 0.2s ease; }
+.mo-pulse { transform-box: view-box; transform-origin: 60px 60px; opacity: 0; transition: opacity 0.2s ease, transform 0.14s ease-out; }
+.mo-sat { transform-box: view-box; transform-origin: 60px 60px; opacity: 0; transition: opacity 0.3s ease; }
+.mo-ask-badge { opacity: 0; transform: scale(0.5); transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.mo-pointer { opacity: 0; transform: translate(5px, 5px) scale(0.6); transition: opacity 0.25s ease, transform 0.3s ease; }
+
+/* ---- listening: acoustic rings respond directly to microphone level ---- */
+.mo.s-listening .mo-eye { transform: scaleY(1.16) scaleX(1.06); fill: #FEF08A; }
+.mo.s-listening .mo-svg { --px: 0; --py: 0; }
+.mo.s-listening .mo-dial { opacity: 0.88; animation-duration: 7s; }
+.mo.s-listening .mo-pulse.p1 { opacity: calc(0.28 + var(--lvl, 0) * 0.55); transform: scale(calc(1 + var(--lvl, 0) * 0.08)); }
+.mo.s-listening .mo-pulse.p2 { opacity: calc(0.12 + var(--lvl, 0) * 0.45); transform: scale(calc(1 + var(--lvl, 0) * 0.14)); }
+
+/* ---- thinking: cyan-gold telemetry spin + orbiting reasoning node ---- */
+.mo.s-thinking .mo-svg { --px: 2.2; --py: -2.4; }
+.mo.s-thinking .mo-eye { fill: #BAE6FD; filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.7)); }
+.mo.s-thinking .mo-dial { opacity: 0.92; animation: mo-spin 2.8s linear infinite; }
+.mo.s-thinking .mo-sat { opacity: 1; animation: mo-spin 2.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+
+/* ---- acting: focused forward lean + precision touch reticle ---- */
+.mo.s-acting .mo-svg { --px: 2.6; --py: 2.2; }
+.mo.s-acting .mo-dial { opacity: 0.95; animation: mo-spin 4s linear infinite; }
+.mo.s-acting .mo-pointer { opacity: 1; transform: none; }
+.mo.s-acting .mo-pointer .dot { animation: mo-tap 1.05s ease-in-out infinite; }
+.mo.s-acting .mo-pointer .ring { animation: mo-ripple 1.05s ease-out infinite; }
+
+/* ---- speaking: harmonic 3-bar voice equalizer ---- */
+.mo.s-speaking .mo-eq { opacity: 1; }
+.mo.s-speaking .mo-eq .b1 { animation: mo-eqbar 0.48s ease-in-out infinite alternate; }
+.mo.s-speaking .mo-eq .b2 { animation: mo-eqbar 0.36s ease-in-out 0.12s infinite alternate; }
+.mo.s-speaking .mo-eq .b3 { animation: mo-eqbar 0.52s ease-in-out 0.2s infinite alternate; }
+.mo.s-speaking .mo-eye { transform: translateY(-2px) scaleY(0.9); }
+.mo.s-speaking .mo-dial { opacity: 0.85; }
+
+/* ---- asking: subtle tilt + precision '?' chime badge ---- */
+.mo.s-asking .mo-chassis { transform: rotate(5deg); }
+.mo.s-asking .mo-svg { --px: 1.6; --py: -1.8; }
+.mo.s-asking .mo-ask-badge { opacity: 1; transform: none; }
+.mo.s-asking .mo-dial { opacity: 0.85; }
+
+/* ---- happy: emerald confirmation chevrons ---- */
+.mo.s-happy .mo-eye { opacity: 0; }
+.mo.s-happy .mo-happy { opacity: 1; transform: none; }
+.mo.s-happy .mo-dial { stroke: #10B981; opacity: 0.9; }
+.mo.s-happy .mo-chassis { animation: mo-hop 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) 1; }
+
+/* ---- error: crimson alert state ---- */
+.mo.s-error .mo-eye { opacity: 0; }
+.mo.s-error .mo-err-eyes { opacity: 1; }
+.mo.s-error .mo-dial { stroke: #EF4444; opacity: 0.72; animation: none; }
+.mo.s-error .mo-float { animation: none; }
+
+@keyframes mo-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+@keyframes mo-aura { 0%, 100% { opacity: 0.62; transform: scale(0.92); } 50% { opacity: 0.82; transform: scale(0.99); } }
+@keyframes mo-spin { to { transform: rotate(360deg); } }
+@keyframes mo-tap { 0%, 55%, 100% { transform: scale(1); } 28% { transform: scale(0.72); } }
+@keyframes mo-ripple { 0%, 22% { transform: scale(0.5); opacity: 0; } 30% { opacity: 0.9; } 100% { transform: scale(2.05); opacity: 0; } }
+@keyframes mo-eqbar { 0% { transform: scaleY(0.45); } 100% { transform: scaleY(1.45); } }
+@keyframes mo-hop { 0% { transform: scale(1); } 35% { transform: translateY(-4px) scale(1.03); } 100% { transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mo *, .mo-aura { animation: none !important; }
-  .mo.s-thinking .mo-spark { transform: translate(24px, 8px) scale(0.8); }
-  .mo-svg *, .mo-aura { transition-duration: 0.01s !important; }
+  .mo *, .mo-aura { animation: none !important; transition-duration: 0.01s !important; }
+  .mo.s-thinking .mo-sat { opacity: 1; }
 }

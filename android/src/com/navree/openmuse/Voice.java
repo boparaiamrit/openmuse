@@ -3,11 +3,13 @@ package com.navree.openmuse;
 import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -21,22 +23,33 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 /**
- * Phone speech recognition and text-to-speech for the chat's voice input
- * and voice mode. Results go to the page as window.museVoice({...}).
+ * Phone speech recognition and text-to-speech for chat voice input, voice mode
+ * and the side-button assistant. Results arrive at window.museVoice({...}).
  */
 public class Voice {
     static final int REQ_MIC = 9;
+    private static final Handler main = new Handler(Looper.getMainLooper());
     private final Host host;
     private final WebView web;
     private SpeechRecognizer rec;
     private boolean recOffline;
+    private int candidateIdx;
+    private boolean activeTurn;
+    private boolean heardAnything;
+    private String lastLang = "";
     private TextToSpeech tts;
     private boolean ttsReady;
-    // While we listen, other audio (music, videos) pauses so the recognizer
-    // hears only your voice; it resumes when we let go.
     private AudioManager am;
     private AudioFocusRequest focusReq;
     private boolean focused, pinned;
+
+    private final Runnable startupWatchdog = new Runnable() {
+        @Override public void run() {
+            if (!activeTurn || heardAnything) return;
+            AppLog.i("voice: recognizer did not respond in time; trying fallback");
+            tryFallbackOrFail(SpeechRecognizer.ERROR_CLIENT);
+        }
+    };
 
     Voice(Host host, WebView web) {
         this.host = host;
@@ -64,7 +77,7 @@ public class Voice {
         host.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
     }
 
-    boolean available() { return SpeechRecognizer.isRecognitionAvailable(host.context()); }
+    boolean available() { return Recognizers.available(host.context()); }
 
     private void focus(boolean on) {
         try {
@@ -102,8 +115,11 @@ public class Voice {
 
     /** offline: use the phone's on-device recognizer (no internet needed for speech). */
     void start(String lang, boolean offline) {
+        main.removeCallbacks(startupWatchdog);
         if (!hasMic()) {
-            requestMic();
+            // Only prompt automatically inside MainActivity where Android shows the dialog in place.
+            // In AssistSession or Bubble, keep the overlay visible so the user sees the Allow / Type buttons.
+            if (host instanceof MainActivity) requestMic();
             emit("error", "error", "permission");
             return;
         }
@@ -112,19 +128,64 @@ public class Voice {
             emit("error", "error", "unavailable");
             return;
         }
-        if (rec != null && recOffline != offline) { rec.destroy(); rec = null; }
+        lastLang = lang == null ? "" : lang;
+        candidateIdx = 0;
+        startWithRecognizer(offline, 0);
+    }
+
+    private void startWithRecognizer(final boolean offline, final int idx) {
+        main.removeCallbacks(startupWatchdog);
+        if (rec != null && (recOffline != offline || idx != candidateIdx)) {
+            try { rec.destroy(); } catch (Exception ignored) {}
+            rec = null;
+        }
+        candidateIdx = idx;
         if (rec == null) {
             recOffline = offline;
-            rec = Recognizers.create(host.context(), offline);
+            rec = offline ? Recognizers.create(host.context(), true)
+                    : (idx == 0 ? Recognizers.create(host.context(), false) : Recognizers.createFallback(host.context(), idx));
+            if (rec == null) {
+                activeTurn = false;
+                release();
+                emit("error", "error", "unavailable");
+                return;
+            }
             rec.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle b) { emit("ready", null, null); }
-                @Override public void onBeginningOfSpeech() { emit("speech", null, null); }
+                @Override public void onReadyForSpeech(Bundle b) {
+                    heardAnything = true;
+                    main.removeCallbacks(startupWatchdog);
+                    emit("ready", null, null);
+                }
+                @Override public void onBeginningOfSpeech() {
+                    heardAnything = true;
+                    main.removeCallbacks(startupWatchdog);
+                    emit("speech", null, null);
+                }
                 @Override public void onRmsChanged(float db) { emit("level", "db", db); }
                 @Override public void onBufferReceived(byte[] buf) {}
                 @Override public void onEndOfSpeech() { emit("end", null, null); }
-                @Override public void onError(int code) { release(); emit("error", "error", String.valueOf(code)); }
-                @Override public void onResults(Bundle b) { release(); emit("final", "text", first(b)); }
-                @Override public void onPartialResults(Bundle b) { emit("partial", "text", first(b)); }
+                @Override public void onError(int code) {
+                    main.removeCallbacks(startupWatchdog);
+                    // ERROR_CLIENT (5) or ERROR_INSUFFICIENT_PERMISSIONS (9) before ready often means
+                    // an OEM/system recognizer rejected binding; try the next recognizer automatically.
+                    if (!heardAnything && !recOffline && (code == SpeechRecognizer.ERROR_CLIENT || code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) {
+                        if (tryNextCandidate()) return;
+                    }
+                    activeTurn = false;
+                    release();
+                    emit("error", "error", String.valueOf(code));
+                }
+                @Override public void onResults(Bundle b) {
+                    main.removeCallbacks(startupWatchdog);
+                    activeTurn = false;
+                    release();
+                    emit("final", "text", first(b));
+                }
+                @Override public void onPartialResults(Bundle b) {
+                    heardAnything = true;
+                    main.removeCallbacks(startupWatchdog);
+                    emit("partial", "text", first(b));
+                }
                 @Override public void onEvent(int t, Bundle b) {}
             });
         }
@@ -132,30 +193,75 @@ public class Voice {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, host.context().getPackageName());
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500);
-        if (lang != null && lang.length() > 0) i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+        if (lastLang.length() > 0) i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lastLang);
         focus(true);
+        activeTurn = true;
+        heardAnything = false;
         try {
             rec.startListening(i);
+            main.postDelayed(startupWatchdog, 4500);
         } catch (Exception e) {
-            emit("error", "error", e.toString());
+            AppLog.i("voice start failed: " + e);
+            if (!recOffline && tryNextCandidate()) return;
+            activeTurn = false;
+            release();
+            emit("error", "error", "unavailable");
         }
     }
 
-    void stop() { if (rec != null) rec.stopListening(); }
+    private boolean tryNextCandidate() {
+        int total = Recognizers.pickList(host.context()).size();
+        if (candidateIdx + 1 < total) {
+            AppLog.i("voice: switching to recognizer candidate #" + (candidateIdx + 1));
+            startWithRecognizer(false, candidateIdx + 1);
+            return true;
+        }
+        if (!recOffline && Recognizers.offlineAvailable(host.context())) {
+            AppLog.i("voice: falling back to on-device recognizer");
+            startWithRecognizer(true, 0);
+            return true;
+        }
+        return false;
+    }
+
+    private void tryFallbackOrFail(int code) {
+        try { if (rec != null) rec.cancel(); } catch (Exception ignored) {}
+        if (!recOffline && tryNextCandidate()) return;
+        activeTurn = false;
+        release();
+        emit("error", "error", String.valueOf(code));
+    }
+
+    void stop() {
+        main.removeCallbacks(startupWatchdog);
+        if (rec != null) {
+            try { rec.stopListening(); } catch (Exception ignored) {}
+        }
+    }
 
     void cancel() {
-        if (rec != null) rec.cancel();
+        main.removeCallbacks(startupWatchdog);
+        activeTurn = false;
+        if (rec != null) {
+            try { rec.cancel(); } catch (Exception ignored) {}
+        }
         release();
     }
 
     private static String first(Bundle b) {
+        if (b == null) return "";
         ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         return r != null && !r.isEmpty() ? r.get(0) : "";
     }
 
     void speak(final String text, final String lang) {
+        if (text == null || text.trim().isEmpty()) {
+            emit("tts-done", null, null);
+            return;
+        }
         if (tts == null) {
             tts = new TextToSpeech(host.context(), new TextToSpeech.OnInitListener() {
                 @Override public void onInit(int status) {
@@ -172,32 +278,49 @@ public class Voice {
             return;
         }
         if (ttsReady) speakNow(text, lang);
+        else emit("tts-done", null, null);
     }
 
     private void speakNow(String text, String lang) {
-        if (lang != null && lang.length() > 0) tts.setLanguage(Locale.forLanguageTag(lang));
-        // TextToSpeech has an input limit; speak long replies in chunks
-        int max = Math.max(500, TextToSpeech.getMaxSpeechInputLength() - 50);
-        ArrayList<String> parts = new ArrayList<>();
-        String rest = text;
-        while (rest.length() > max) {
-            int cut = rest.lastIndexOf(". ", max);
-            if (cut < max / 2) cut = max;
-            parts.add(rest.substring(0, cut + 1));
-            rest = rest.substring(cut + 1);
-        }
-        parts.add(rest);
-        for (int n = 0; n < parts.size(); n++) {
-            tts.speak(parts.get(n), n == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, n == parts.size() - 1 ? "last" : "p" + n);
+        try {
+            if (lang != null && lang.length() > 0) tts.setLanguage(Locale.forLanguageTag(lang));
+            int max = Math.max(500, TextToSpeech.getMaxSpeechInputLength() - 50);
+            ArrayList<String> parts = new ArrayList<>();
+            String rest = text;
+            while (rest.length() > max) {
+                int cut = rest.lastIndexOf(". ", max);
+                if (cut < max / 2) cut = max;
+                parts.add(rest.substring(0, cut + 1));
+                rest = rest.substring(cut + 1);
+            }
+            parts.add(rest);
+            for (int n = 0; n < parts.size(); n++) {
+                tts.speak(parts.get(n), n == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, n == parts.size() - 1 ? "last" : "p" + n);
+            }
+        } catch (Exception e) {
+            AppLog.i("tts failed: " + e);
+            emit("tts-done", null, null);
         }
     }
 
-    void stopSpeaking() { if (tts != null) tts.stop(); }
+    void stopSpeaking() {
+        if (tts != null) {
+            try { tts.stop(); } catch (Exception ignored) {}
+        }
+    }
 
     void destroy() {
+        main.removeCallbacks(startupWatchdog);
+        activeTurn = false;
         pinned = false;
         focus(false);
-        if (rec != null) rec.destroy();
-        if (tts != null) tts.shutdown();
+        if (rec != null) {
+            try { rec.destroy(); } catch (Exception ignored) {}
+            rec = null;
+        }
+        if (tts != null) {
+            try { tts.shutdown(); } catch (Exception ignored) {}
+            tts = null;
+        }
     }
 }

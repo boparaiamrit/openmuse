@@ -47,7 +47,7 @@ public class MainActivity extends Activity implements Host {
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0);
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#0d0b1a"));
+        root.setBackgroundColor(Color.parseColor("#08090C"));
         // Android 11–15 draw edge to edge: pad by system bars + IME and notify JS when the keyboard opens.
         // On Android 8–10, windowSoftInputMode="adjustResize" already resizes the window, so avoid double-padding.
         if (Build.VERSION.SDK_INT >= 30) {
@@ -74,9 +74,8 @@ public class MainActivity extends Activity implements Host {
         });
         root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        askFromIntent(getIntent());
         web.loadUrl(WebHost.ORIGIN + "/index.html");
-        askNotifications();
+        if (!askFromIntent(getIntent())) askNotifications();
     }
 
     private void askNotifications() {
@@ -92,9 +91,11 @@ public class MainActivity extends Activity implements Host {
         askFromIntent(i);
     }
 
-    private void askFromIntent(Intent i) {
+    private boolean askFromIntent(Intent i) {
         String[] perms = i != null ? i.getStringArrayExtra("askPermissions") : null;
-        if (perms != null) requestPermissions(perms, Voice.REQ_MIC);
+        if (perms == null || perms.length == 0) return false;
+        requestPermissions(perms, Voice.REQ_MIC);
+        return true;
     }
 
     @Override public void openExternal(String url) {

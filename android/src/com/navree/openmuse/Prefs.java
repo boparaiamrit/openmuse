@@ -114,7 +114,7 @@ final class Prefs {
             o.put("keySource", keySource(c));
             o.put("keyHint", keyHint(c));
             o.put("baseUrl", p.getString("baseUrl", MetaClient.DEFAULT_BASE));
-            o.put("model", p.getString("model", "spark"));
+            o.put("model", p.getString("model", "auto"));
             o.put("effort", p.getString("effort", "low"));
             o.put("sparkId", p.getString("sparkId", "muse-spark-1.3"));
             o.put("wonderId", p.getString("wonderId", "muse-wonder-1.0"));
@@ -163,7 +163,7 @@ final class Prefs {
         Agent.Config cfg = new Agent.Config();
         cfg.apiKey = apiKey(c);
         cfg.baseUrl = p.getString("baseUrl", MetaClient.DEFAULT_BASE);
-        cfg.mode = p.getString("model", "spark");
+        cfg.mode = p.getString("model", "auto");
         cfg.sparkId = p.getString("sparkId", cfg.sparkId);
         cfg.wonderId = p.getString("wonderId", cfg.wonderId);
         cfg.effort = p.getString("effort", "low");

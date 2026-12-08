@@ -22,9 +22,9 @@ export function installMock(params) {
     keyHint: params.has('nokey') ? '' : '…f3a9',
     baseUrl: 'https://api.meta.ai/v1',
     model: 'auto',
-    effort: 'medium',
-    sparkId: 'muse-spark-1',
-    wonderId: 'muse-wonder-1',
+    effort: 'low',
+    sparkId: 'muse-spark-1.3',
+    wonderId: 'muse-wonder-1.0',
     maxSteps: 40,
     budgetUsd: 1,
     spentUsd: 0.37,
@@ -44,7 +44,7 @@ export function installMock(params) {
       { time: now - 590e3, tool: 'tap', what: 'Tap "Send"', result: 'denied' },
     ],
   };
-  const flags = { bubble: false, overlay: false, battery: false, notif: true, assistant: false };
+  const flags = { bubble: false, overlay: false, battery: false, notif: true, assistant: false, mic: !params.has('nomic') };
 
   let seq = 1;
   const id = () => 'c' + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
@@ -249,8 +249,8 @@ export function installMock(params) {
   const opts0 = (j) => { try { return JSON.parse(j || '{}'); } catch { return {}; } };
   const ok = () => true;
   window.__museMock = true;
-  // the assistant floats over other apps: fake a phone wallpaper behind it
-  if (/assist\.html/.test(location.pathname)) document.documentElement.style.background = 'radial-gradient(120% 70% at 20% 10%, #2b5876 0%, transparent 60%), radial-gradient(90% 60% at 90% 80%, #4e4376 0%, transparent 65%), #1b2a3a';
+  // the assistant floats over other apps: fake a neutral slate phone wallpaper behind it
+  if (/assist\.html/.test(location.pathname)) document.documentElement.style.background = 'radial-gradient(120% 70% at 20% 10%, #1e3342 0%, transparent 60%), radial-gradient(90% 60% at 90% 80%, #2b2720 0%, transparent 65%), #12171d';
   window.MuseBridge = {
     // agent
     send(convId, text, optsJson) {
@@ -339,8 +339,18 @@ export function installMock(params) {
     phoneStatus: () => JSON.stringify({ battery: 76, charging: false, network: 'wifi' }),
 
     // voice
-    speechAvailable: ok, hasMic: ok, requestMic() {},
-    listen, listenOffline: listen, offlineSpeechAvailable: ok,
+    speechAvailable: ok,
+    hasMic: () => flags.mic,
+    requestMic() { flags.mic = true; voice({ type: 'permission', granted: true }); },
+    listen() {
+      if (!flags.mic) { voice({ type: 'error', error: 'permission' }); return; }
+      listen();
+    },
+    listenOffline() {
+      if (!flags.mic) { voice({ type: 'error', error: 'permission' }); return; }
+      listen();
+    },
+    offlineSpeechAvailable: ok,
     stopListening() { listenTimers.forEach(clearTimeout); listenTimers = []; voice({ type: 'end' }); voice({ type: 'final', text: phrases[(phraseN - 1) % phrases.length] }); },
     cancelListening() { listenTimers.forEach(clearTimeout); listenTimers = []; },
     speak(text) {
@@ -357,7 +367,7 @@ export function installMock(params) {
     openDefaultApps() { flags.assistant = true; },
     tryAssistant() { window.open('./assist.html', '_blank'); return true; },
     isAssistant: () => /assist\.html/.test(location.pathname),
-    assistTouchRegion() {}, assistTouchFull() {}, haptic() {},
+    assistTouchRegion() {}, assistTouchFull() {}, assistTouchNone() {}, haptic() {},
     minimize() { console.info('[mock] minimize'); },
     openApp() { console.info('[mock] openApp'); },
     setBadge() {},
@@ -374,7 +384,7 @@ export function installMock(params) {
     copyText(t) { try { navigator.clipboard.writeText(t); } catch {} },
     readClipboard: () => '',
     toast(m) { console.info('[mock toast]', m); },
-    appVersion: () => '0.1.0 (desktop preview)',
+    appVersion: () => '0.2.0',
     getAppLog: () => [
       new Date(now - 90e3).toISOString() + ' I MuseService: started',
       new Date(now - 60e3).toISOString() + ' I Agent: task c1 model=spark steps=7',

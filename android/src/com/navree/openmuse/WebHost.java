@@ -54,7 +54,12 @@ final class WebHost {
         if (path.equals("/")) path = "/index.html";
         if (path.contains("..")) return notFound();
         try {
-            InputStream in = c.getAssets().open("web" + path);
+            InputStream in;
+            try {
+                in = c.getAssets().open("web" + path);
+            } catch (Exception first) {
+                in = c.getAssets().open("web" + path.replace('/', '\\'));
+            }
             String ext = path.substring(path.lastIndexOf('.') + 1).toLowerCase();
             String mime = MIME.containsKey(ext) ? MIME.get(ext) : "application/octet-stream";
             WebResourceResponse r = new WebResourceResponse(mime, mime.startsWith("text") || mime.contains("json") || mime.contains("svg") ? "utf-8" : null, in);
@@ -78,7 +83,7 @@ final class WebHost {
     static WebView create(final Host host, boolean transparent) {
         final Context c = host.context();
         WebView web = new WebView(c);
-        web.setBackgroundColor(transparent ? Color.TRANSPARENT : Color.parseColor("#0d0b1a"));
+        web.setBackgroundColor(transparent ? Color.TRANSPARENT : Color.parseColor("#08090C"));
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);

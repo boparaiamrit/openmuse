@@ -270,6 +270,18 @@ public class AgentTest {
         int n = store.recoverInterrupted();
         check("recovered one", n == 1 && !store.load(crashed.id).running && store.load(crashed.id).items.toString().contains("interrupted at step 7"), n + "");
 
+        System.out.println("16. SSE payload delivered with text/plain Content-Type is parsed as stream");
+        replies.add(new Reply(200, "text/plain", sse(textChunk("Stream "), textChunk("via plain."), finish("stop"))));
+        c = runTask(agent, "", "hi", cfg());
+        check("plain-header SSE parsed", J.obj(c.items, c.items.length() - 1).optString("text").equals("Stream via plain."), kinds(c).toString());
+
+        System.out.println("17. generic 400 bad_request drops remaining optional stream_options and retries");
+        replies.add(new Reply(400, "application/json", "{\"error\":{\"message\":\"Invalid request payload\"}}"));
+        replies.add(new Reply(200, "text/event-stream", sse(textChunk("Recovered 400."), finish("stop"))));
+        c = runTask(agent, "", "hi", cfg());
+        check("generic 400 retried without stream_options", requests.size() == 2 && !requests.get(1).has("stream_options"), requests.size() + "");
+        check("generic 400 answer arrived", J.obj(c.items, c.items.length() - 1).optString("text").equals("Recovered 400."), "");
+
         System.out.println();
         System.out.println(passed + " passed, " + failures + " failed");
         System.exit(failures == 0 ? 0 : 1);

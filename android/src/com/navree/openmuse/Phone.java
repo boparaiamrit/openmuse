@@ -18,7 +18,7 @@ import java.util.Set;
 
 /** Entry point for phone tools: steps our overlays aside, then runs the tool. */
 final class Phone implements Agent.Phone {
-    // tools that only look or listen: the bubble and assistant can stay where they are
+    // tools that only inspect state without touching or photographing the screen
     private static final Set<String> LOOK = new HashSet<>(Arrays.asList(
             "status", "read_screen", "wait_for", "list_apps", "notifications", "clipboard", "log", "media", "unlock"));
 
@@ -40,8 +40,16 @@ final class Phone implements Agent.Phone {
     @Override public String context() {
         StringBuilder sb = new StringBuilder();
         Hands h = Hands.get();
-        if (h == null) sb.append("phone control is OFF (tools that read or touch the screen will fail; ask the user to turn it on in OpenMuse → Setup)");
-        else sb.append("app in front: ").append(PhoneTools.appLabel(ctx, h.foregroundPackage));
+        if (h == null) {
+            sb.append("phone control is OFF (tools that read or touch the screen will fail; ask the user to turn it on in OpenMuse → Setup)");
+        } else {
+            String fg = h.foregroundPackage == null ? "" : h.foregroundPackage;
+            if (fg.isEmpty() || fg.equals(ctx.getPackageName()) || MainActivity.inFront) {
+                sb.append("app in front: OpenMuse itself (use open_app or press_key home to switch to the app you need)");
+            } else {
+                sb.append("app in front: ").append(PhoneTools.appLabel(ctx, fg));
+            }
+        }
         KeyguardManager km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
         if (km != null) sb.append("; locked: ").append(km.isKeyguardLocked() ? "yes" : "no");
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
@@ -50,16 +58,31 @@ final class Phone implements Agent.Phone {
             BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
             sb.append("; battery ").append(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)).append('%');
         } catch (Exception ignored) {}
-        if (AssistSession.showing()) sb.append("; the user is talking to you through the side-button assistant");
+        if (AssistSession.showing() || AssistActivity.showing()) {
+            sb.append("; the user is talking to you through the side-button assistant");
+        }
         return sb.toString();
     }
 
     static JSONObject call(Context c, JSONObject req) {
-        if (!LOOK.contains(req.optString("tool"))) {
-            Bubble.collapseForAction();
-            AssistSession.collapseForAction();
+        String tool = req.optString("tool");
+        boolean stepAside = !LOOK.contains(tool);
+        if (stepAside) {
+            AssistActivity.collapseForAction();
+            Bubble.beginAction();
+            AssistSession.beginAction();
+            if ("screenshot".equals(tool)) {
+                try { Thread.sleep(140); } catch (InterruptedException ignored) {}
+            }
         }
-        return PhoneTools.call(c, req);
+        try {
+            return PhoneTools.call(c, req);
+        } finally {
+            if (stepAside) {
+                AssistSession.endActionNow();
+                Bubble.endActionNow();
+            }
+        }
     }
 
     /** Whether the user switched OpenMuse phone control on in Accessibility settings. */

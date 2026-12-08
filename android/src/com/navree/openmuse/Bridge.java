@@ -176,8 +176,16 @@ public class Bridge {
         start(i);
     }
     @JavascriptInterface public void openDefaultApps() { start(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)); }
-    @JavascriptInterface public boolean tryAssistant() { return AssistService.show(); }
-    @JavascriptInterface public boolean isAssistant() { return host instanceof AssistSession; }
+    @JavascriptInterface public boolean tryAssistant() {
+        if (AssistService.show()) return true;
+        try {
+            start(new Intent(ctx(), AssistActivity.class).putExtra("forceActivity", true));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+    @JavascriptInterface public boolean isAssistant() { return host instanceof AssistSession || host instanceof AssistActivity; }
     /** The assistant page says which part of the screen takes touches (CSS pixels). */
     @JavascriptInterface public void assistTouchRegion(int x, int y, int w, int h) {
         if (host instanceof AssistSession) ((AssistSession) host).setTouchRegion(x, y, w, h);
@@ -185,8 +193,12 @@ public class Bridge {
     @JavascriptInterface public void assistTouchFull() {
         if (host instanceof AssistSession) ((AssistSession) host).setTouchAll();
     }
+    @JavascriptInterface public void assistTouchNone() {
+        if (host instanceof AssistSession) ((AssistSession) host).setTouchNone();
+    }
     @JavascriptInterface public void haptic() {
         if (host instanceof AssistSession) ((AssistSession) host).haptic();
+        else if (host instanceof AssistActivity) ((AssistActivity) host).haptic();
     }
 
     // ---------------------------------------------------------------- bubble

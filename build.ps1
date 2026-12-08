@@ -53,8 +53,8 @@ Run "$bt\aapt2.exe" @('link', '-I', $jar, '--manifest', "$root\android\AndroidMa
 Write-Host '==> java'
 $src = @(Get-ChildItem "$root\android\src", "$out\gen" -Recurse -Filter *.java | ForEach-Object FullName)
 Run 'javac' (@('-nowarn', '-Xlint:-options', '-encoding', 'UTF-8', '-source', '8', '-target', '8', '-bootclasspath', $jar, '-cp', "$jar;$bt\core-lambda-stubs.jar", '-d', "$out\classes") + $src)
-$classes = @(Get-ChildItem "$out\classes" -Recurse -Filter *.class | ForEach-Object FullName)
-Run "$bt\d8.bat" (@('--release', '--min-api', '26', '--lib', $jar, '--classpath', "$bt\core-lambda-stubs.jar", '--output', "$out\dex") + $classes)
+Run 'jar' @('cf', "$out\classes.jar", '-C', "$out\classes", '.')
+Run "$bt\d8.bat" @('--release', '--min-api', '26', '--lib', $jar, '--classpath', "$bt\core-lambda-stubs.jar", '--output', "$out\dex", "$out\classes.jar")
 
 # ---- package ----
 Write-Host '==> package'
@@ -62,6 +62,32 @@ Copy-Item "$out\base.apk" "$out\unsigned.apk"
 Push-Location "$out\dex"
 Run "$bt\aapt.exe" @('add', "$out\unsigned.apk", 'classes.dex') | Out-Null
 Pop-Location
+# Windows aapt2 -A writes nested asset paths with backslashes (e.g. assets/web\index.html),
+# which Android's Linux AssetManager cannot resolve by forward slash. Normalize all zip entries to '/'.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$z = [IO.Compression.ZipFile]::Open("$out\unsigned.apk", [IO.Compression.ZipArchiveMode]::Update)
+try {
+    $bad = @($z.Entries | Where-Object { $_.FullName -like '*\*' })
+    foreach ($e in $bad) {
+        $fixed = $e.FullName.Replace('\', '/')
+        $ms = New-Object IO.MemoryStream
+        $s = $e.Open(); $s.CopyTo($ms); $s.Close()
+        $lvl = [IO.Compression.CompressionLevel]::Optimal
+        if ($fixed -match '\.(png|jpg|webp|wasm|riv)$') { $lvl = [IO.Compression.CompressionLevel]::NoCompression }
+        $e.Delete()
+        $ne = $z.CreateEntry($fixed, $lvl)
+        $ns = $ne.Open(); $bytes = $ms.ToArray(); $ns.Write($bytes, 0, $bytes.Length); $ns.Close()
+        $ms.Dispose()
+    }
+} finally {
+    $z.Dispose()
+}
+$checkZip = [IO.Compression.ZipFile]::OpenRead("$out\unsigned.apk")
+try {
+    if ($checkZip.Entries | Where-Object { $_.FullName -like '*\*' }) { throw 'APK still contains backslash zip entries' }
+} finally {
+    $checkZip.Dispose()
+}
 Run "$bt\zipalign.exe" @('-f', '-p', '4', "$out\unsigned.apk", "$out\aligned.apk")
 
 if (-not (Test-Path $keystore)) {

@@ -13,12 +13,17 @@ import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 
 /**
- * The floating bubble's look: a dark disc with the assistant's
- * violet → pink → amber ring and a soft glow. The ring turns while the agent
- * is working.
+ * The floating bubble's look: a machined obsidian disc with a warm liquid-amber
+ * and champagne metallic ring that rotates smoothly while the agent works.
  */
 class RingView extends FrameLayout {
-    private static final int[] COLORS = { Color.parseColor("#7c5cff"), Color.parseColor("#ff5ca8"), Color.parseColor("#ffb547"), Color.parseColor("#7c5cff") };
+    private static final int[] COLORS = {
+            Color.parseColor("#F59E0B"),
+            Color.parseColor("#FDE68A"),
+            Color.parseColor("#10B981"),
+            Color.parseColor("#38BDF8"),
+            Color.parseColor("#F59E0B")
+    };
     private final Paint core = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -32,14 +37,14 @@ class RingView extends FrameLayout {
         super(c);
         density = c.getResources().getDisplayMetrics().density;
         setWillNotDraw(false);
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null); // the glow's blur needs a software layer
-        core.setColor(Color.parseColor("#15122a"));
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        core.setColor(Color.parseColor("#111318"));
         ring.setStyle(Paint.Style.STROKE);
-        ring.setStrokeWidth(3 * density);
+        ring.setStrokeWidth(2.6f * density);
         glow.setStyle(Paint.Style.STROKE);
-        glow.setStrokeWidth(5 * density);
-        glow.setAlpha(150);
-        glow.setMaskFilter(new BlurMaskFilter(6 * density, BlurMaskFilter.Blur.NORMAL));
+        glow.setStrokeWidth(4.5f * density);
+        glow.setAlpha(130);
+        glow.setMaskFilter(new BlurMaskFilter(5.5f * density, BlurMaskFilter.Blur.NORMAL));
     }
 
     /** Radius of the dark disc; the ring and its glow fit inside the view. */
@@ -58,9 +63,9 @@ class RingView extends FrameLayout {
             m.setRotate(angle, cx, cy);
             shader.setLocalMatrix(m);
         }
-        c.drawCircle(cx, cy, r + 1.5f * density, glow);
+        c.drawCircle(cx, cy, r + 1.4f * density, glow);
         c.drawCircle(cx, cy, r, core);
-        c.drawCircle(cx, cy, r + 1.5f * density, ring);
+        c.drawCircle(cx, cy, r + 1.4f * density, ring);
         super.onDraw(c);
     }
 
@@ -74,11 +79,11 @@ class RingView extends FrameLayout {
                 @Override public void onAnimationUpdate(ValueAnimator a) { angle = (Float) a.getAnimatedValue(); invalidate(); }
             });
             spin.start();
-            glow.setAlpha(220);
+            glow.setAlpha(210);
         } else if (!busy && spin != null) {
             spin.cancel();
             spin = null;
-            glow.setAlpha(150);
+            glow.setAlpha(130);
             invalidate();
         }
     }

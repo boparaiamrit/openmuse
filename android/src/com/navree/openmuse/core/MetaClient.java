@@ -107,7 +107,7 @@ public final class MetaClient {
         c.setConnectTimeout(connectTimeoutMs);
         c.setReadTimeout(readTimeoutMs);
         c.setRequestProperty("Authorization", "Bearer " + key);
-        c.setRequestProperty("User-Agent", "OpenMuse/0.1");
+        c.setRequestProperty("User-Agent", "OpenMuse/0.2");
         c.setRequestProperty("Accept", "application/json, text/event-stream");
         return c;
     }
@@ -280,6 +280,10 @@ public final class MetaClient {
     }
 
     private void readWhole(String body, Completion out, StreamListener l) throws Exception {
+        if (body != null && body.trim().startsWith("data:")) {
+            readStream(new java.io.ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)), out, l);
+            return;
+        }
         JSONObject o;
         try {
             o = new JSONObject(body);

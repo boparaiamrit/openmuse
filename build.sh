@@ -35,7 +35,8 @@ echo "==> resources"
 echo "==> java"
 javac -nowarn -Xlint:-options -encoding UTF-8 -source 8 -target 8 -bootclasspath "$JAR" -cp "$JAR:$BT/core-lambda-stubs.jar" -d "$OUT/classes" \
   $(find android/src "$OUT/gen" -name '*.java')
-"$BT/d8" --release --min-api 26 --lib "$JAR" --classpath "$BT/core-lambda-stubs.jar" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+jar cf "$OUT/classes.jar" -C "$OUT/classes" .
+"$BT/d8" --release --min-api 26 --lib "$JAR" --classpath "$BT/core-lambda-stubs.jar" --output "$OUT/dex" "$OUT/classes.jar"
 
 echo "==> package"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"

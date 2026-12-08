@@ -119,19 +119,30 @@ public class Hands extends AccessibilityService {
         // app windows first (so "app" names the app in front), then dialogs,
         // keyboard and system bars; our own bubble/app are left out
         List<AccessibilityNodeInfo> roots = new ArrayList<>();
-        List<AccessibilityNodeInfo> rest = new ArrayList<>();
+        List<AccessibilityNodeInfo> dialogs = new ArrayList<>();
+        List<AccessibilityNodeInfo> system = new ArrayList<>();
+        boolean ourAppVisible = false;
         for (AccessibilityWindowInfo w : getWindows()) {
             if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
             AccessibilityNodeInfo r = w.getRoot();
-            String rp = r == null || r.getPackageName() == null ? "" : r.getPackageName().toString();
-            if (r == null || rp.equals(getPackageName())) continue; // our own chat, bubble and assistant
+            if (r == null) continue;
+            String rp = r.getPackageName() == null ? "" : r.getPackageName().toString();
+            if (rp.equals(getPackageName())) {
+                if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) ourAppVisible = true;
+                continue; // our own chat, bubble and assistant
+            }
             if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) roots.add(r);
-            else rest.add(r);
+            else if (w.getType() == AccessibilityWindowInfo.TYPE_SYSTEM) system.add(r);
+            else dialogs.add(r);
         }
-        roots.addAll(rest);
-        if (roots.isEmpty()) {
+        roots.addAll(dialogs);
+        // Only fall back to system bars (notification shade / quick settings) when no app window is open
+        // and OpenMuse itself is not the foreground app covering the screen.
+        if (roots.isEmpty() && !ourAppVisible) roots.addAll(system);
+        if (roots.isEmpty() && !ourAppVisible) {
             AccessibilityNodeInfo r = getRootInActiveWindow();
-            if (r != null) roots.add(r);
+            String rp = r == null || r.getPackageName() == null ? "" : r.getPackageName().toString();
+            if (r != null && !rp.equals(getPackageName())) roots.add(r);
         }
         JSONArray els = new JSONArray();
         StringBuilder text = new StringBuilder();
@@ -140,7 +151,11 @@ public class Hands extends AccessibilityService {
             if (pkg.isEmpty() && r.getPackageName() != null) pkg = r.getPackageName().toString();
             walk(r, 0, els, text);
         }
-        if (pkg.isEmpty()) pkg = foregroundPackage;
+        if (roots.isEmpty() && ourAppVisible) {
+            pkg = getPackageName();
+        } else if (pkg.isEmpty()) {
+            pkg = foregroundPackage;
+        }
         JSONObject o = new JSONObject();
         o.put("app", pkg);
         o.put("appName", PhoneTools.appLabel(this, pkg));
@@ -150,6 +165,9 @@ public class Hands extends AccessibilityService {
         o.put("screenWidth", m.widthPixels);
         o.put("screenHeight", m.heightPixels);
         o.put("screen", text.toString());
+        if (pkg.equals(getPackageName()) && els.length() == 0) {
+            o.put("note", "OpenMuse itself is currently on screen. Call open_app (or press_key home) to switch to the app you want to control.");
+        }
         return o;
     }
 
@@ -478,7 +496,7 @@ public class Hands extends AccessibilityService {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(dp(radius));
-        g.setStroke(dp(1), Color.parseColor("#2a2550"));
+        g.setStroke(dp(1), Color.parseColor("#2A2F3A"));
         return g;
     }
 
@@ -502,9 +520,9 @@ public class Hands extends AccessibilityService {
                     row.setOrientation(LinearLayout.HORIZONTAL);
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(14), dp(6), dp(6), dp(6));
-                    row.setBackground(panel(Color.parseColor("#F215122a"), 22));
+                    row.setBackground(panel(Color.parseColor("#F2111318"), 22));
                     TextView t = new TextView(Hands.this);
-                    t.setTextColor(Color.parseColor("#ece9ff"));
+                    t.setTextColor(Color.parseColor("#F3F4F6"));
                     t.setTextSize(13);
                     t.setSingleLine(true);
                     t.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -516,8 +534,8 @@ public class Hands extends AccessibilityService {
                     stop.setText("Stop");
                     stop.setAllCaps(false);
                     stop.setTextSize(12.5f);
-                    stop.setTextColor(Color.parseColor("#ffffff"));
-                    stop.setBackground(pill(Color.parseColor("#7c5cff")));
+                    stop.setTextColor(Color.parseColor("#FCA5A5"));
+                    stop.setBackground(pill(Color.parseColor("#2B1619")));
                     stop.setMinHeight(0);
                     stop.setMinimumHeight(0);
                     stop.setMinWidth(0);
@@ -574,17 +592,17 @@ public class Hands extends AccessibilityService {
                     LinearLayout box = new LinearLayout(Hands.this);
                     box.setOrientation(LinearLayout.VERTICAL);
                     box.setPadding(dp(16), dp(16), dp(16), dp(14));
-                    box.setBackground(panel(Color.parseColor("#F715122a"), 22));
+                    box.setBackground(panel(Color.parseColor("#F7111318"), 22));
                     TextView h = new TextView(Hands.this);
                     h.setText(title);
-                    h.setTextColor(Color.parseColor("#ece9ff"));
+                    h.setTextColor(Color.parseColor("#F3F4F6"));
                     h.setTextSize(16);
                     h.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
                     box.addView(h);
                     if (detail != null && !detail.isEmpty()) {
                         TextView d = new TextView(Hands.this);
                         d.setText(detail);
-                        d.setTextColor(Color.parseColor("#9a93c0"));
+                        d.setTextColor(Color.parseColor("#949BA6"));
                         d.setTextSize(13.5f);
                         d.setPadding(0, dp(6), 0, 0);
                         box.addView(d);
@@ -601,8 +619,8 @@ public class Hands extends AccessibilityService {
                         b.setSingleLine(true);
                         b.setTextSize(13.5f);
                         boolean primary = values[i] == 1;
-                        b.setTextColor(Color.parseColor(primary ? "#ffffff" : "#ece9ff"));
-                        b.setBackground(pill(Color.parseColor(primary ? "#7c5cff" : "#1d1938")));
+                        b.setTextColor(Color.parseColor(primary ? "#0B0C0F" : "#F3F4F6"));
+                        b.setBackground(pill(Color.parseColor(primary ? "#F59E0B" : "#1B1E26")));
                         b.setMinHeight(0);
                         b.setMinimumHeight(0);
                         b.setMinWidth(0);

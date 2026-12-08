@@ -3,17 +3,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/boparaiamrit/openmuse/releases/latest"><img alt="Download APK (~618 KB)" src="https://img.shields.io/badge/download-APK%20(~618%20KB)-7c5cff?style=for-the-badge&labelColor=0d0b1a"></a>
-  <img alt="Android 8.0+ · Target SDK 35" src="https://img.shields.io/badge/android-8.0%2B%20%C2%B7%20SDK%2035-ff5ca8?style=for-the-badge&labelColor=0d0b1a">
-  <img alt="Muse Spark & Wonder" src="https://img.shields.io/badge/meta%20api-Spark%20%C2%B7%20Wonder-ffb547?style=for-the-badge&labelColor=0d0b1a">
-  <img alt="No Ubuntu · No Root" src="https://img.shields.io/badge/ubuntu%20%2F%20root-not%20needed-4ade80?style=for-the-badge&labelColor=0d0b1a">
-  <img alt="MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-ece9ff?style=for-the-badge&labelColor=0d0b1a">
+  <a href="https://github.com/boparaiamrit/openmuse/releases/latest"><img alt="Download APK (~486 KB)" src="https://img.shields.io/badge/download-APK%20(~486%20KB)-F59E0B?style=for-the-badge&labelColor=08090C&logoColor=08090C"></a>
+  <img alt="Android 8.0+ · Target SDK 35" src="https://img.shields.io/badge/android-8.0%2B%20%C2%B7%20SDK%2035-38BDF8?style=for-the-badge&labelColor=08090C">
+  <img alt="Muse Spark & Wonder" src="https://img.shields.io/badge/meta%20api-Spark%20%C2%B7%20Wonder-FBBF24?style=for-the-badge&labelColor=08090C">
+  <img alt="No Ubuntu · No Root" src="https://img.shields.io/badge/ubuntu%20%2F%20root-not%20needed-10B981?style=for-the-badge&labelColor=08090C">
+  <img alt="MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-F4F4F6?style=for-the-badge&labelColor=08090C">
 </p>
 
 <p align="center">
   <a href="#get-started">Get started</a> ·
   <a href="#spark-wonder--auto-routing">Spark &amp; Wonder</a> ·
-  <a href="#mo--the-animated-mascot--rive-slot">Mo Mascot (SVG + Rive)</a> ·
+  <a href="#muse-core--8-state-optical-core--rive-slot">Muse Core (SVG + Rive)</a> ·
   <a href="#how-it-works">Architecture</a> ·
   <a href="#safety-privacy--edge-cases">Safety &amp; Edge Cases</a> ·
   <a href="#build-from-source--env-key">Build &amp; <code>.env</code> Key</a>
@@ -21,12 +21,12 @@
 
 ---
 
-**OpenMuse** takes everything magical about [Skiff](https://github.com/boparaiamrit/skiff)'s Android phone control — hands that read and tap any screen, a side-button voice assistant that replaces Gemini, a floating chat bubble over every app, and 108 one-tap workflows — and **removes Ubuntu, `proot`, Claude Code, and the local Go daemon completely**.
+**OpenMuse** takes everything magical about [Skiff](https://github.com/boparaiamrit/skiff)'s Android phone control — hands that read and tap any screen, a side-button voice assistant that replaces Gemini/Google Assistant, a floating chat bubble over every app, and 108 one-tap workflows — and **removes Ubuntu, `proot`, Claude Code, and the local Go daemon completely**.
 
-Instead of a 250 MB Linux container, a pure-Java agent loop inside a tiny **~618 KB APK** (`targetSdkVersion 35`) streams directly from **Meta's Model API (`https://api.meta.ai/v1`)** using **Muse Spark** and **Muse Wonder**, guided on screen by **Mo**, an expressive 8-state animated mascot with a drop-in **Rive** slot.
+Instead of a 250 MB Linux container, a pure-Java agent loop inside a tiny **~486 KB APK** (`targetSdkVersion 35`) streams directly from **Meta's Model API (`https://api.meta.ai/v1`)** using **Muse Spark** and **Muse Wonder**, crafted in an **Obsidian Machined Precision** hardware UI with **Muse Core** (an 8-state kinetic optical core with a drop-in **Rive** slot) and bespoke duotone emblems across all 13 workflow domains.
 
 <p align="center">
-  <img src="docs/assets/screens.jpg" alt="OpenMuse empty chat with Mo, live multi-step phone execution, side-button voice assistant, and Setup screen" width="100%">
+  <img src="docs/assets/screens.jpg" alt="OpenMuse home screen, bespoke 108-workflow gallery, live multi-step phone execution, side-button voice assistant, and Setup readiness dashboard" width="100%">
 </p>
 
 ## Highlights
@@ -41,7 +41,7 @@ Switch anytime between **Muse Spark** (`muse-spark-1.3`, fast everyday phone dri
 </td>
 <td width="50%" valign="top">
 
-**No Ubuntu, no Termux, ~618 KB APK**<br>
+**No Ubuntu, no Termux, ~486 KB APK**<br>
 Zero 250 MB rootfs download, zero background Linux processes, zero local TCP ports, and **Target SDK 35** (eliminating Skiff's API 28 "built for an older version of Android" warning). Install and start in 10 seconds.
 
 </td>
@@ -55,8 +55,8 @@ Reads the live accessibility tree or takes downscaled screenshots (with automati
 </td>
 <td valign="top">
 
-**Mo — 8-state mascot (SVG + Rive)**<br>
-Mo breathes and blinks when idle, ripples with your voice level while listening, orbits its spark while thinking, leans in to tap while acting, speaks with Android TTS, tilts with a `?` when asking permission, celebrates on finish, and supports a drop-in `mascot.riv` state machine.
+**Muse Core & bespoke workflow icons**<br>
+Machined obsidian & solar-amber optical core with 8 choreographed states (`idle`, `listening`, `thinking`, `acting`, `speaking`, `asking`, `happy`, `error`), drop-in `mascot.riv` Rive support, and custom duotone emblems across all 13 workflow categories & 108 cards.
 
 </td>
 </tr>
@@ -64,7 +64,7 @@ Mo breathes and blinks when idle, ripples with your voice level while listening,
 <td valign="top">
 
 **Side-button voice assistant & bubble**<br>
-Hold the power/side button over any app — or the lock screen — and talk. The card shrinks to a touch-through pill while OpenMuse taps underneath, reads short spoken answers aloud (markdown stripped), and listens once more. Or keep the draggable aurora chat bubble over every app.
+Hold the power/side button, swipe the assistant corner, or trigger `ACTION_ASSIST` / headset mic over any app. Collapses immediately into a non-blocking top status pill while OpenMuse operates your phone, speaks concise answers aloud, and never blocks touches.
 
 </td>
 <td valign="top">
@@ -78,13 +78,13 @@ Prompt-injection wrappers around screen text, mandatory on-phone **Allow / Deny*
 
 ---
 
-## Mo — The Animated Mascot & Rive Slot
+## Muse Core — 8-State Optical Core & Rive Slot
 
 <p align="center">
-  <img src="docs/assets/mascot-states.png" width="540" alt="Mo in all 8 interactive states: idle, listening, thinking, acting, speaking, asking, happy, error">
+  <img src="docs/assets/mascot-states.png" width="540" alt="Muse Core in all 8 interactive states: idle, listening, thinking, acting, speaking, asking, happy, error">
 </p>
 
-Mo is driven directly by the Java agent and voice lifecycle across all three surfaces (`idle`, `listening`, `thinking`, `acting`, `speaking`, `asking`, `happy`, `error`):
+Muse Core is driven directly by the Java agent and voice lifecycle across all three surfaces (`idle`, `listening`, `thinking`, `acting`, `speaking`, `asking`, `happy`, `error`):
 - **Zero-dependency SVG out of the box:** Smooth CSS/JS poses, randomized natural blinks and glances, real-time room-noise-compensated microphone ripples, and `prefers-reduced-motion` support.
 - **Drop-in Rive support (`web/assets/mascot.riv`):** Author a `240×240` artboard with state machine **`Mo`** (`State` number `0..7`, `Level` number `0..100`, `Tap` trigger), save it as `web/assets/mascot.riv`, and run `.\build.ps1`. OpenMuse bundles `@rive-app/canvas` (`rive.wasm`) completely offline with zero CDN requests. Full designer spec in **[docs/mascot.md](docs/mascot.md)**.
 
@@ -157,7 +157,7 @@ META_API_KEY=your_meta_model_api_key_here
 ### 2. Build & test commands
 
 ```powershell
-# Run the 38 offline agent-core & edge-case tests (fake Meta SSE server + fake phone)
+# Run the 41 offline agent-core & edge-case tests (fake Meta SSE server + fake phone)
 powershell -ExecutionPolicy Bypass -File .\tools\test-core.ps1
 
 # Test live against Meta Muse Spark / Wonder from your PC before installing on a phone
@@ -178,8 +178,8 @@ cd web && node build.mjs --serve                              # -> http://localh
 | Path | What's inside |
 |---|---|
 | [`android/src/com/navree/openmuse/core/`](android/src/com/navree/openmuse/core) | Pure-Java agent engine (`MetaClient`, `Agent`, `Tools`, `Conversation`) — zero Android imports, runs on Android & desktop |
-| [`android/src/com/navree/openmuse/`](android/src/com/navree/openmuse) | Android app: `Brain`, `MuseService`, `Hands`, `PhoneTools`, `Bridge`, `WebHost`, `Prefs` (Keystore), `Bubble`, `AssistSession`, `Voice` |
-| [`web/`](web) | Preact + htm UI, `mascot.js` (SVG + Rive adapter), 108 templates, assistant card, and desktop mock bridge |
+| [`android/src/com/navree/openmuse/`](android/src/com/navree/openmuse) | Android app: `Brain`, `MuseService`, `Hands`, `PhoneTools`, `Bridge`, `WebHost`, `Prefs` (Keystore), `Bubble`, `AssistSession`, `AssistActivity`, `Recognizers`, `Voice` |
+| [`web/`](web) | Preact + htm UI, `mascot.js` (Muse Core SVG + Rive adapter), `workflow-icons.js` (13 bespoke emblems + duotone tiles), 108 templates, assistant card, and desktop mock bridge |
 | [`tools/`](tools) | Offline test suite (`AgentTest.java`), desktop live Meta API runner (`Live.java`), icon generator |
 | [`docs/`](docs) | Architecture, phone control, JS bridge contract, Mo Rive spec, and the 40+ edge-case matrix |
 

@@ -314,7 +314,10 @@ public final class Agent {
                 // the server rejected an optional parameter: drop it and retry once
                 if (e.code.equals("bad_request")) {
                     String m = (e.getMessage() + " " + e.param).toLowerCase(Locale.ROOT);
-                    String drop = m.contains("reasoning_effort") ? "reasoning_effort" : m.contains("stream_options") ? "stream_options" : null;
+                    String drop = m.contains("reasoning_effort") || m.contains("effort") ? "reasoning_effort"
+                            : m.contains("stream_options") || m.contains("include_usage") ? "stream_options" : null;
+                    if (drop == null && !t.cfg.effort.isEmpty() && !unsupported.contains("reasoning_effort")) drop = "reasoning_effort";
+                    else if (drop == null && !unsupported.contains("stream_options")) drop = "stream_options";
                     if (drop != null && !unsupported.contains(drop)) { unsupported.add(drop); continue; }
                 }
                 // the model id is gone: discover the current one

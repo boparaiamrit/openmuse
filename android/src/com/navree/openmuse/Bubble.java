@@ -122,17 +122,35 @@ public class Bubble implements Host {
         });
     }
 
-    /** Called before the agent acts on the screen: get out of the way for a moment. */
-    static void collapseForAction() {
+    /** Hides the bubble for the exact duration of a screen action or screenshot. */
+    static void beginAction() {
         main.post(new Runnable() {
             @Override public void run() {
                 if (instance == null) return;
                 instance.collapse();
                 instance.setBubbleVisible(false);
                 main.removeCallbacks(instance.restore);
-                main.postDelayed(instance.restore, 3500);
+                main.postDelayed(instance.restore, 6000);
             }
         });
+    }
+
+    static void endActionNow() {
+        main.post(new Runnable() {
+            @Override public void run() {
+                if (instance == null) return;
+                main.removeCallbacks(instance.restore);
+                instance.restore.run();
+            }
+        });
+    }
+
+    /** Called before the agent acts on the screen: get out of the way for a moment. */
+    static void collapseForAction() {
+        beginAction();
+        main.postDelayed(new Runnable() {
+            @Override public void run() { endActionNow(); }
+        }, 2500);
     }
 
     private Bubble(Context ctx, int type) {
@@ -162,8 +180,8 @@ public class Bubble implements Host {
         dot = new View(ctx);
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.OVAL);
-        d.setColor(Color.parseColor("#ffb547"));
-        d.setStroke(dp(2), Color.parseColor("#15122a"));
+        d.setColor(Color.parseColor("#F59E0B"));
+        d.setStroke(dp(2), Color.parseColor("#111318"));
         dot.setBackground(d);
         dot.setVisibility(View.GONE);
         FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.TOP | Gravity.END);
@@ -238,8 +256,8 @@ public class Bubble implements Host {
             t.setGravity(Gravity.CENTER);
             GradientDrawable g = new GradientDrawable();
             g.setShape(GradientDrawable.OVAL);
-            g.setColor(Color.parseColor("#CC1d1938"));
-            g.setStroke(dp(2), Color.parseColor("#9a93c0"));
+            g.setColor(Color.parseColor("#D9181B22"));
+            g.setStroke(dp(2), Color.parseColor("#5E6572"));
             t.setBackground(g);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(dp(64), dp(64), type,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT);
@@ -361,9 +379,9 @@ public class Bubble implements Host {
         panel.setBackgroundColor(Color.parseColor("#33000000")); // a light scrim over the app behind
         sheet = new FrameLayout(ctx);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor("#0d0b1a"));
+        bg.setColor(Color.parseColor("#08090C"));
         bg.setCornerRadii(new float[]{dp(22), dp(22), dp(22), dp(22), 0, 0, 0, 0});
-        bg.setStroke(dp(1), Color.parseColor("#2a2550"));
+        bg.setStroke(dp(1), Color.parseColor("#262A34"));
         sheet.setBackground(bg);
         sheet.setClipToOutline(true);
         sheet.setElevation(dp(12));
@@ -431,7 +449,7 @@ public class Bubble implements Host {
                 if (dot == null || expanded) return;
                 if (kind == null || kind.isEmpty()) { dot.setVisibility(View.GONE); return; }
                 GradientDrawable d = (GradientDrawable) dot.getBackground();
-                d.setColor(Color.parseColor("input".equals(kind) ? "#ffb547" : "#4ade80"));
+                d.setColor(Color.parseColor("input".equals(kind) ? "#F59E0B" : "#10B981"));
                 dot.setVisibility(View.VISIBLE);
                 // a question or approval brings the chat up by itself
                 if ("input".equals(kind) && !appFront) expand();

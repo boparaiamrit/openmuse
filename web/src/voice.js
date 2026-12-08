@@ -104,10 +104,11 @@ window.museVoice = (ev) => {
       if (!cb) return;
       const code = String(ev.error);
       if (code === 'permission') {
-        V.listening = false; changed();
         const c = cb; cb = null; clearTurn();
-        toast('Allow the microphone, then tap the mic again');
+        V.listening = false; V.level = 0; changed();
+        toast('Allow the microphone to use voice');
         pendingStart = c;
+        if (c && c.onFinal) c.onFinal('', 'permission');
         return;
       }
       // words were already on screen: keep them rather than losing the turn

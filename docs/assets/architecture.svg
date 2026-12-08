@@ -1,15 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="720" viewBox="0 0 760 720" role="img" aria-label="How OpenMuse works: bundled Preact UI talks via MuseBridge to Brain and core.Agent, which streams from api.meta.ai/v1 and drives Hands AccessibilityService and Android intents">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="720" viewBox="0 0 760 720" role="img" aria-label="OpenMuse architecture: bundled Preact UI talks via MuseBridge to Brain and core.Agent, streaming from api.meta.ai/v1 and driving Hands AccessibilityService and Android intents">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset=".55" stop-color="#ff5ca8"/><stop offset="1" stop-color="#ffb547"/></linearGradient>
-    <linearGradient id="gt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9e87ff"/><stop offset=".52" stop-color="#ff6cb2"/><stop offset="1" stop-color="#ffb547"/></linearGradient>
-    <linearGradient id="ga" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="720"><stop offset="0" stop-color="#7c5cff"/><stop offset=".55" stop-color="#ff5ca8"/><stop offset="1" stop-color="#ffb547"/></linearGradient>
-    <radialGradient id="glowA" cx="0.08" cy="0.05" r="0.7"><stop offset="0" stop-color="#7c5cff" stop-opacity=".18"/><stop offset="1" stop-color="#7c5cff" stop-opacity="0"/></radialGradient>
-    <radialGradient id="glowB" cx="0.95" cy="0.95" r="0.75"><stop offset="0" stop-color="#ff5ca8" stop-opacity=".16"/><stop offset="1" stop-color="#ff5ca8" stop-opacity="0"/></radialGradient>
-    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.2" fill="#fff" fill-opacity=".045"/></pattern>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#D97706"/></linearGradient>
+    <linearGradient id="lineV" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="720"><stop offset="0" stop-color="#FBBF24"/><stop offset=".55" stop-color="#F59E0B"/><stop offset="1" stop-color="#10B981"/></linearGradient>
+    <radialGradient id="glowA" cx="0.1" cy="0.06" r="0.65"><stop offset="0" stop-color="#F59E0B" stop-opacity=".14"/><stop offset="1" stop-color="#F59E0B" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glowB" cx="0.92" cy="0.94" r="0.7"><stop offset="0" stop-color="#10B981" stop-opacity=".10"/><stop offset="1" stop-color="#10B981" stop-opacity="0"/></radialGradient>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.1" fill="#fff" fill-opacity=".04"/></pattern>
     <clipPath id="frame"><rect width="760" height="720" rx="28"/></clipPath>
   </defs>
   <g clip-path="url(#frame)">
-    <rect width="760" height="720" fill="#0d0b1a"/>
+    <rect width="760" height="720" fill="#08090C"/>
     <rect width="760" height="720" fill="url(#dots)"/>
     <rect width="760" height="720" fill="url(#glowA)"/>
     <rect width="760" height="720" fill="url(#glowB)"/>
@@ -17,63 +16,65 @@
   <rect x=".75" y=".75" width="758.5" height="718.5" rx="27.5" fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="1.5"/>
 
   <!-- Box 1: Bundled WebViews -->
-  <rect x="24" y="24" width="712" height="196" rx="22" fill="#15122a" fill-opacity=".9" stroke="#2a2550" stroke-width="1.5"/>
-  <text x="380" y="56" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700" fill="url(#gt)" text-anchor="middle" letter-spacing="2.8">OPENMUSE SURFACES · BUNDLED ASSETS (NO LOCAL PORT)</text>
-  <rect x="44" y="76" width="212" height="122" rx="16" fill="#1d1938" stroke="url(#g)" stroke-width="1.5"/>
-  <text x="150" y="118" font-family="system-ui, sans-serif" font-size="21" font-weight="700" fill="#ece9ff" text-anchor="middle">Chat &amp; Library</text>
-  <text x="150" y="146" font-family="system-ui, sans-serif" font-size="14.5" fill="#9a93c0" text-anchor="middle">Spark · Wonder · Auto</text>
-  <text x="150" y="168" font-family="system-ui, sans-serif" font-size="14.5" fill="#9a93c0" text-anchor="middle">Mo SVG / Rive · 108 tasks</text>
+  <rect x="24" y="24" width="712" height="196" rx="22" fill="#101217" stroke="rgba(255,255,255,0.09)" stroke-width="1.5"/>
+  <text x="380" y="56" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="700" fill="#FBBF24" text-anchor="middle" letter-spacing="2.6">OPENMUSE SURFACES · BUNDLED HTTPS ASSETS (NO LOCAL PORT)</text>
 
-  <rect x="274" y="76" width="212" height="122" rx="16" fill="#1d1938" stroke="url(#g)" stroke-width="1.5"/>
-  <text x="380" y="118" font-family="system-ui, sans-serif" font-size="21" font-weight="700" fill="#ece9ff" text-anchor="middle">Side-Button Card</text>
-  <text x="380" y="146" font-family="system-ui, sans-serif" font-size="14.5" fill="#9a93c0" text-anchor="middle">replaces Gemini</text>
-  <text x="380" y="168" font-family="system-ui, sans-serif" font-size="14.5" fill="#9a93c0" text-anchor="middle">lock-screen + spoken TTS</text>
+  <rect x="44" y="76" width="212" height="122" rx="16" fill="#171A22" stroke="rgba(245,158,11,0.32)" stroke-width="1.2"/>
+  <text x="150" y="118" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#F4F4F6" text-anchor="middle">Chat &amp; Workflows</text>
+  <text x="150" y="146" font-family="system-ui, sans-serif" font-size="14" fill="#98A0AE" text-anchor="middle">Spark · Wonder · Auto</text>
+  <text x="150" y="168" font-family="system-ui, sans-serif" font-size="14" fill="#98A0AE" text-anchor="middle">Muse Core · 108 tasks</text>
 
-  <rect x="504" y="76" width="212" height="122" rx="16" fill="#1d1938" stroke="url(#g)" stroke-width="1.5"/>
-  <text x="610" y="118" font-family="system-ui, sans-serif" font-size="21" font-weight="700" fill="#ece9ff" text-anchor="middle">Floating Bubble</text>
-  <text x="610" y="146" font-family="system-ui, sans-serif" font-size="14.5" fill="#9a93c0" text-anchor="middle">chat over every app</text>
-  <text x="610" y="168" font-family="system-ui, sans-serif" font-size="14.5" fill="#9a93c0" text-anchor="middle">tucks away during taps</text>
+  <rect x="274" y="76" width="212" height="122" rx="16" fill="#171A22" stroke="rgba(245,158,11,0.32)" stroke-width="1.2"/>
+  <text x="380" y="118" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#F4F4F6" text-anchor="middle">Digital Assistant</text>
+  <text x="380" y="146" font-family="system-ui, sans-serif" font-size="14" fill="#98A0AE" text-anchor="middle">side button &amp; ASSIST</text>
+  <text x="380" y="168" font-family="system-ui, sans-serif" font-size="14" fill="#98A0AE" text-anchor="middle">pass-through top pill</text>
+
+  <rect x="504" y="76" width="212" height="122" rx="16" fill="#171A22" stroke="rgba(245,158,11,0.32)" stroke-width="1.2"/>
+  <text x="610" y="118" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#F4F4F6" text-anchor="middle">Floating Bubble</text>
+  <text x="610" y="146" font-family="system-ui, sans-serif" font-size="14" fill="#98A0AE" text-anchor="middle">chat over every app</text>
+  <text x="610" y="168" font-family="system-ui, sans-serif" font-size="14" fill="#98A0AE" text-anchor="middle">steps aside for taps</text>
 
   <!-- Arrow 1 -->
-  <path d="M380,222 L380,278" fill="none" stroke="url(#ga)" stroke-width="2.4"/>
-  <polygon points="373,232 387,232 380,221" fill="url(#ga)"/>
-  <polygon points="373,268 387,268 380,279" fill="url(#ga)"/>
-  <text x="396" y="256" font-family="system-ui, sans-serif" font-size="15" font-weight="600" fill="#9a93c0">window.MuseBridge ⇄ museEvent</text>
+  <path d="M380,222 L380,278" fill="none" stroke="url(#lineV)" stroke-width="2.2"/>
+  <polygon points="374,231 386,231 380,221" fill="#FBBF24"/>
+  <polygon points="374,269 386,269 380,279" fill="#F59E0B"/>
+  <text x="396" y="255" font-family="system-ui, sans-serif" font-size="14.5" font-weight="600" fill="#98A0AE">window.MuseBridge ⇄ museEvent</text>
 
   <!-- Box 2: Foreground Java Agent + Keystore -->
-  <rect x="24" y="282" width="712" height="196" rx="22" fill="#15122a" fill-opacity=".9" stroke="#2a2550" stroke-width="1.5"/>
-  <text x="380" y="314" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="url(#gt)" text-anchor="middle" letter-spacing="2.8">MUSESERVICE (FOREGROUND) · PURE-JAVA AGENT CORE</text>
-  <rect x="44" y="334" width="420" height="122" rx="16" fill="#1d1938" stroke="url(#g)" stroke-width="1.5"/>
-  <text x="68" y="370" font-family="system-ui, sans-serif" font-size="21" font-weight="700" fill="#ece9ff">Brain + core.Agent + MetaClient</text>
-  <text x="68" y="398" font-family="system-ui, sans-serif" font-size="15" fill="#9a93c0">SSE streaming · screen &amp; image pruning · loop guard</text>
-  <text x="68" y="422" font-family="system-ui, sans-serif" font-size="15" fill="#9a93c0">Auto Spark→Wonder escalation · step/spend caps · journal</text>
+  <rect x="24" y="282" width="712" height="196" rx="22" fill="#101217" stroke="rgba(255,255,255,0.09)" stroke-width="1.5"/>
+  <text x="380" y="314" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#FBBF24" text-anchor="middle" letter-spacing="2.6">MUSESERVICE (FOREGROUND) · PURE-JAVA AGENT CORE</text>
 
-  <rect x="482" y="334" width="234" height="122" rx="16" fill="#1d1938" stroke="url(#g)" stroke-width="1.5"/>
-  <text x="599" y="370" font-family="system-ui, sans-serif" font-size="21" font-weight="700" fill="#ece9ff" text-anchor="middle">Android Keystore</text>
-  <text x="599" y="398" font-family="system-ui, sans-serif" font-size="15" fill="#9a93c0" text-anchor="middle">AES-256-GCM API key</text>
-  <text x="599" y="422" font-family="system-ui, sans-serif" font-size="15" fill="#9a93c0" text-anchor="middle">never exposed to JS</text>
+  <rect x="44" y="334" width="420" height="122" rx="16" fill="#171A22" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+  <text x="68" y="370" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#F4F4F6">Brain + core.Agent + MetaClient</text>
+  <text x="68" y="398" font-family="system-ui, sans-serif" font-size="14.5" fill="#98A0AE">SSE streaming · screen &amp; image pruning · loop guard</text>
+  <text x="68" y="422" font-family="system-ui, sans-serif" font-size="14.5" fill="#98A0AE">Auto Spark→Wonder escalation · step/spend caps · journal</text>
+
+  <rect x="482" y="334" width="234" height="122" rx="16" fill="#171A22" stroke="rgba(16,185,129,0.32)" stroke-width="1.2"/>
+  <text x="599" y="370" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#F4F4F6" text-anchor="middle">Android Keystore</text>
+  <text x="599" y="398" font-family="system-ui, sans-serif" font-size="14.5" fill="#98A0AE" text-anchor="middle">AES-256-GCM API key</text>
+  <text x="599" y="422" font-family="system-ui, sans-serif" font-size="14.5" fill="#6EE7B7" text-anchor="middle">never exposed to JS</text>
 
   <!-- Arrows 2L & 2R -->
-  <path d="M210,480 L210,540" fill="none" stroke="url(#ga)" stroke-width="2.4"/>
-  <polygon points="203,490 217,490 210,479" fill="url(#ga)"/>
-  <polygon points="203,530 217,530 210,541" fill="url(#ga)"/>
-  <text x="224" y="516" font-family="system-ui, sans-serif" font-size="15" font-weight="600" fill="#9a93c0">HTTPS + Bearer</text>
+  <path d="M210,480 L210,540" fill="none" stroke="url(#lineV)" stroke-width="2.2"/>
+  <polygon points="204,489 216,489 210,479" fill="#F59E0B"/>
+  <polygon points="204,531 216,531 210,541" fill="#10B981"/>
+  <text x="224" y="516" font-family="system-ui, sans-serif" font-size="14.5" font-weight="600" fill="#98A0AE">HTTPS + Bearer</text>
 
-  <path d="M550,480 L550,540" fill="none" stroke="url(#ga)" stroke-width="2.4"/>
-  <polygon points="543,530 557,530 550,541" fill="url(#ga)"/>
-  <text x="564" y="516" font-family="system-ui, sans-serif" font-size="15" font-weight="600" fill="#9a93c0">26 phone tools</text>
+  <path d="M550,480 L550,540" fill="none" stroke="url(#lineV)" stroke-width="2.2"/>
+  <polygon points="544,531 556,531 550,541" fill="#10B981"/>
+  <text x="564" y="516" font-family="system-ui, sans-serif" font-size="14.5" font-weight="600" fill="#98A0AE">26 phone tools</text>
 
   <!-- Bottom Left: Meta Model API -->
-  <rect x="24" y="544" width="344" height="152" rx="22" fill="#15122a" fill-opacity=".9" stroke="#2a2550" stroke-width="1.5"/>
-  <text x="196" y="576" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700" fill="url(#gt)" text-anchor="middle" letter-spacing="2.5">META MODEL API</text>
-  <rect x="44" y="592" width="304" height="86" rx="16" fill="#1d1938" stroke="url(#g)" stroke-width="1.5"/>
-  <text x="196" y="628" font-family="system-ui, sans-serif" font-size="21" font-weight="700" fill="#ece9ff" text-anchor="middle">api.meta.ai/v1</text>
-  <text x="196" y="654" font-family="system-ui, sans-serif" font-size="15" fill="#9a93c0" text-anchor="middle">Muse Spark 1.3 · Muse Wonder 1.0</text>
+  <rect x="24" y="544" width="344" height="152" rx="22" fill="#101217" stroke="rgba(255,255,255,0.09)" stroke-width="1.5"/>
+  <text x="196" y="576" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#38BDF8" text-anchor="middle" letter-spacing="2.4">META MODEL API</text>
+  <rect x="44" y="592" width="304" height="86" rx="16" fill="#171A22" stroke="rgba(56,189,248,0.28)" stroke-width="1.2"/>
+  <text x="196" y="628" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#F4F4F6" text-anchor="middle">api.meta.ai/v1</text>
+  <text x="196" y="654" font-family="system-ui, sans-serif" font-size="14.5" fill="#98A0AE" text-anchor="middle">Muse Spark 1.3 · Muse Wonder 1.0</text>
 
   <!-- Bottom Right: Hands & Intents -->
-  <rect x="392" y="544" width="344" height="152" rx="22" fill="#15122a" fill-opacity=".9" stroke="#2a2550" stroke-width="1.5"/>
-  <text x="564" y="576" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700" fill="url(#gt)" text-anchor="middle" letter-spacing="2.5">HANDS ON ANDROID</text>
-  <rect x="412" y="592" width="304" height="86" rx="16" fill="#1d1938" stroke="url(#g)" stroke-width="1.5"/>
-  <text x="564" y="628" font-family="system-ui, sans-serif" font-size="21" font-weight="700" fill="#ece9ff" text-anchor="middle">PhoneTools &amp; Hands</text>
-  <text x="564" y="654" font-family="system-ui, sans-serif" font-size="15" fill="#9a93c0" text-anchor="middle">Allow/Deny gate · Stop banner · Intents</text>
+  <rect x="392" y="544" width="344" height="152" rx="22" fill="#101217" stroke="rgba(255,255,255,0.09)" stroke-width="1.5"/>
+  <text x="564" y="576" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#34D399" text-anchor="middle" letter-spacing="2.4">HANDS ON ANDROID</text>
+  <rect x="412" y="592" width="304" height="86" rx="16" fill="#171A22" stroke="rgba(16,185,129,0.28)" stroke-width="1.2"/>
+  <text x="564" y="628" font-family="system-ui, sans-serif" font-size="20" font-weight="700" fill="#F4F4F6" text-anchor="middle">PhoneTools &amp; Hands</text>
+  <text x="564" y="654" font-family="system-ui, sans-serif" font-size="14.5" fill="#98A0AE" text-anchor="middle">Allow/Deny gate · Stop capsule · Intents</text>
 </svg>
