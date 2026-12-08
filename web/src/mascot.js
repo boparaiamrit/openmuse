@@ -8,6 +8,7 @@
 // purple cartoon blobs, crisp state choreography, natural blinks & micro-glances.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from './core.js';
+import { gpuShaderAvailable, mountGlCore } from './mascot-gl.js';
 
 export const STATES = ['idle', 'listening', 'thinking', 'acting', 'speaking', 'asking', 'happy', 'error'];
 const HAPPY_MS = 1900;
@@ -44,6 +45,7 @@ let uidN = 0;
 
 export function Mascot({ state = 'idle', level = 0, size = 120, tap = 0, glow = true, class: cls = '', onClick, label, hold = false }) {
   const [, force] = useState(0);
+  const [gpuFallback, setGpuFallback] = useState(false);
   useEffect(() => {
     const f = () => force((n) => n + 1);
     R.subs.add(f);
@@ -53,7 +55,39 @@ export function Mascot({ state = 'idle', level = 0, size = 120, tap = 0, glow = 
   if (R.status === 'rive') {
     return html`<${RiveMo} state=${shown} level=${level} size=${size} tap=${tap} glow=${glow} cls=${cls} onClick=${onClick} label=${label} />`;
   }
+  const useGpu = !gpuFallback && !reduced() && localStorage.getItem('muse.gpuShader') !== '0' && gpuShaderAvailable();
+  if (useGpu) {
+    return html`<${GlCore} state=${shown} level=${level} size=${size} tap=${tap} glow=${glow} cls=${cls} onClick=${onClick} label=${label} onFail=${() => setGpuFallback(true)} />`;
+  }
   return html`<${SvgCore} state=${shown} level=${level} size=${size} glow=${glow} cls=${cls} onClick=${onClick} label=${label} />`;
+}
+
+function GlCore({ state, level, size, tap, glow, cls, onClick, label, onFail }) {
+  const canvasRef = useRef();
+  const handle = useRef(null);
+  useEffect(() => {
+    const h = mountGlCore(canvasRef.current, { state, level, size, glow });
+    if (!h) {
+      onFail && onFail();
+      return;
+    }
+    handle.current = h;
+    return () => {
+      h.destroy();
+      handle.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    handle.current && handle.current.update({ state, level, size, glow });
+  }, [state, level, size, glow]);
+  useEffect(() => {
+    if (tap && handle.current) handle.current.pulseTap();
+  }, [tap]);
+  const Tag = onClick ? 'button' : 'div';
+  return html`<${Tag} class=${'mo gl s-' + state + (glow ? ' glow' : '') + (cls ? ' ' + cls : '')} style=${`--size:${size}px`}
+      onClick=${onClick} aria-label=${label || 'OpenMuse AI core'} role=${onClick ? undefined : 'img'} type=${onClick ? 'button' : undefined}>
+    <canvas ref=${canvasRef} class="mo-gl-canvas" style=${`width:${size}px;height:${size}px`} aria-hidden="true" />
+  </${Tag}>`;
 }
 
 function useShown(state, hold) {

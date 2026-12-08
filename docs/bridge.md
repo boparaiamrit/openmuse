@@ -45,6 +45,8 @@ The UI renders `items`; the model's raw API messages are kept on the Java side.
 | `convos` | – | The conversation list changed |
 | `settings` | – | Settings changed (reload them) |
 | `models` | `ok`, `models` (string[]), `spark`, `wonder`, `message` | Result of `refreshModels()` / `testKey()` |
+| `sarvam` | `ok`, `model`, `sample`, `message` | Result of `testSarvamKey()` |
+| `local-gpu` | `ready`, `activeId`, `backend`, `models`, `downloadingId`, `downloadPercent`, `lastTokPerSec`, `lastLatencyMs`, `message` | Progress & benchmark telemetry from `SarvamLocalGpu` (`MediaPipe Backend.GPU`) |
 
 ## Methods (`window.MuseBridge`)
 
@@ -67,6 +69,11 @@ The UI renders `items`; the model's raw API messages are kept on the Java side.
 | `setApiKey(key)` | `"ok"` or error text | Stored with Android Keystore; never returned to JS |
 | `clearApiKey()` | – | Falls back to the build key, if any |
 | `testKey()` / `refreshModels()` | – | Answer arrives as a `models` event |
+| `setSarvamKey(key)` / `clearSarvamKey()` / `testSarvamKey()` | `"ok"` or error text | Encrypted in Android Keystore; answer arrives as a `sarvam` event |
+| `gpuInfo()` | JSON | `{ hardwareAccelerated, renderer, vendor, glVersion, peakHz, activeHz, agsl, wideColor, pipeline }` |
+| `localGpuState()` | JSON | Catalog & download/load state of on-device Mobile GPU translation & voice `.task` models |
+| `downloadLocalGpuModel(id, url)` / `cancelLocalGpuDownload()` / `selectLocalGpuModel(id)` / `deleteLocalGpuModel(id)` / `benchmarkLocalGpu()` | – | Manages MediaPipe `Backend.GPU` on-device `sarvam-translate` / Gemma-3 `.task` models |
+| `setHfToken(tok)` / `clearHfToken()` | `"ok"` or error text | Optional Hugging Face read token encrypted in Android Keystore for gated Gemma-3 repos |
 
 ### Phone, voice, bubble, assistant (from Skiff, unchanged)
 `phoneState()`, `phoneControlOn()`, `openAccessibilitySettings()`,
@@ -84,8 +91,8 @@ The UI renders `items`; the model's raw API messages are kept on the Java side.
 `readClipboard()`, `toast(msg)`, `appVersion()`, `getAppLog()`, `isBubble()`.
 
 Speech events (`window.museVoice`): `ready`, `speech`, `level {db}`, `end`,
-`partial {text}`, `final {text}`, `error {error}`, `tts-start`, `tts-done`,
-`permission {granted}`.
+`partial {text, holding, reason}`, `final {text, cleaned, lang, intent, gpuTranslated}`,
+`error {error}`, `tts-start`, `tts-done`, `barge-in`, `permission {granted}`.
 
 Page lifecycle events dispatched on `window`: `muse-resume` (page shown
 again), `muse-assist` (assistant opened again), `muse-assist-hide`.

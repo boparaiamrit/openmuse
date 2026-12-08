@@ -10,6 +10,7 @@ import { Seg, Sheet, Spinner } from './ui.js';
 import { toolIcon, toolSummary, stepLabel } from './tools.js';
 import { TEMPLATES, byId } from './templates.js';
 import { V, onVoice, startListening, stopListening, cancelListening, speak, stopSpeaking, speakable, setVoicePref, speechReady } from './voice.js';
+import { waitReply, stopReply, endReply } from './turntaking.js';
 
 const FRESH_AFTER = 30 * 60 * 1000;
 const SUGS = ['cu-notifs', 'wa-waiting', 'mu-liked', 'sc-what'];
@@ -211,34 +212,63 @@ onMuse((ev) => {
 });
 
 // ---------------------------------------------------------------- voice mode
-const VM = { on: false, phase: 'idle', heard: '', reply: '', empties: 0 };
+const VM = { on: false, phase: 'idle', heard: '', reply: '', empties: 0, followup: false, patient: false };
 
 function vmStart() {
   if (!speechReady()) { toast('Speech recognition isn\'t available on this phone'); return; }
   bridge.call('audioFocus', true);
   stopSpeaking();
-  Object.assign(VM, { on: true, empties: 0, reply: '', heard: '' });
+  Object.assign(VM, { on: true, empties: 0, reply: '', heard: '', followup: false, patient: false });
   if (C.busy) { VM.phase = 'thinking'; changed(); return; }
-  vmListen();
+  vmListen(false);
 }
 
-function vmListen() {
+function vmListen(patient = false) {
   if (!VM.on) return;
   VM.phase = 'listening';
-  VM.heard = '';
+  VM.patient = patient;
+  if (!patient) VM.heard = '';
   changed();
   startListening({
     vad: true,
+    followup: VM.followup,
+    patient,
+    maxMs: patient ? 26000 : 30000,
     onPartial: (t) => { VM.heard = t; changed(); },
-    onFinal: (t) => {
+    onFinal: (t, _reason, analysis) => {
       if (!VM.on) return;
+      const intent = analysis && analysis.intent;
+      const lang = (analysis && analysis.lang) || V.lastLang || 'en-IN';
+      if (intent === 'stop_now') {
+        stopTask();
+        VM.followup = false; VM.patient = false;
+        VM.heard = stopReply(lang);
+        VM.phase = 'paused';
+        changed();
+        return;
+      }
+      if (intent === 'wait_for_me') {
+        VM.heard = waitReply(lang);
+        VM.followup = false;
+        return vmListen(true);
+      }
+      if (intent === 'end_conversation' || (VM.followup && intent === 'backchannel_ack')) {
+        toast(endReply(lang));
+        vmStop();
+        return;
+      }
+      if (intent === 'hum_only') {
+        return vmListen(VM.patient);
+      }
       t = (t || '').trim();
       if (!t) {
         VM.empties++;
         if (VM.empties >= 2) { VM.phase = 'paused'; changed(); return; }
-        return vmListen();
+        return vmListen(false);
       }
       VM.empties = 0;
+      VM.followup = false;
+      VM.patient = false;
       VM.heard = t;
       VM.phase = 'thinking';
       changed();
@@ -251,10 +281,19 @@ function vmOnDone(ev) {
   if (!VM.on) return;
   const reply = ev.text || '';
   VM.reply = reply;
-  if (!ev.ok || !reply || !V.speakReplies) { VM.phase = 'paused'; if (ev.ok && !V.speakReplies) vmListen(); changed(); return; }
+  if (!ev.ok || !reply || !V.speakReplies) {
+    VM.phase = 'paused';
+    if (ev.ok && !V.speakReplies) { VM.followup = true; vmListen(false); }
+    changed();
+    return;
+  }
   VM.phase = 'speaking';
   changed();
-  speak(speakable(reply), () => { if (VM.on && VM.phase === 'speaking') vmListen(); });
+  speak(
+    speakable(reply),
+    () => { if (VM.on && VM.phase === 'speaking') { VM.followup = true; vmListen(false); } },
+    () => { if (VM.on && VM.phase === 'speaking') { VM.followup = false; vmListen(false); } }
+  );
 }
 
 function vmStop() {
@@ -487,9 +526,15 @@ function VoicePanel() {
   };
   if (VM.phase === 'thinking' && !C.busy && !V.speaking) VM.phase = 'paused';
   const label = C.busy ? phaseLine() : {
-    listening: 'Listening… tap core when finished',
+    listening: V.holding === 'hold'
+      ? 'Paused — take your time, still listening…'
+      : V.holding === 'hum'
+        ? 'Go ahead, I\'m listening…'
+        : VM.patient
+          ? 'Waiting patiently — speak whenever ready'
+          : 'Listening… tap core when finished',
     thinking: 'Thinking…',
-    speaking: 'Speaking · tap core to interrupt',
+    speaking: 'Speaking · speak or tap core to interrupt',
     paused: 'Paused · tap core to speak',
   }[VM.phase] || 'Tap core to speak';
   const text = VM.phase === 'speaking' ? speakable(VM.reply).slice(0, 200) : VM.heard;

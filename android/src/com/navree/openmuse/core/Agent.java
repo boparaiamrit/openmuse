@@ -514,6 +514,7 @@ public final class Agent {
         JSONObject s = r.has("screen") ? r : r.optJSONObject("after");
         if (s != null) return "Now in " + s.optString("appName", s.optString("app"));
         if (r.has("image")) return "Screenshot " + r.optInt("width") + "×" + r.optInt("height");
+        if (r.has("translated")) return Tools.clip(r.optString("translated"), 140);
         if (r.has("note")) return Tools.clip(r.optString("note"), 140);
         if (r.has("playing")) return (r.optBoolean("playing") ? "Playing" : "Not playing") + ", volume " + r.optInt("volume") + "%";
         if (r.has("apps")) return r.optJSONArray("apps").length() + " apps";

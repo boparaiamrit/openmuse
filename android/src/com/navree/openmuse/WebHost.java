@@ -85,6 +85,7 @@ final class WebHost {
         WebView web = new WebView(c);
         web.setBackgroundColor(transparent ? Color.TRANSPARENT : Color.parseColor("#08090C"));
         web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+        Gpu.accelerateWebView(web);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

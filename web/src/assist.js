@@ -15,6 +15,7 @@ import { Markdown } from './md.js';
 import { Mascot } from './mascot.js';
 import { stepLabel } from './tools.js';
 import { V, onVoice, startListening, stopListening, cancelListening, speak, stopSpeaking, speakable } from './voice.js';
+import { waitReply, stopReply, endReply } from './turntaking.js';
 
 const FRESH_AFTER = 10 * 60 * 1000;
 const FOLLOWUP_CLOSE_MS = 1500;
@@ -24,7 +25,7 @@ const IDLE_CLOSE_MS = 9500;
 const A = {
   phase: 'listening', // listening | thinking | working | speaking | answer | idle | error
   partial: '', heard: '', answer: '', live: '', liveIdx: -1, step: '', error: '', errorAction: null, canTypeFallback: false,
-  followup: false, byVoice: true, typing: false, acted: false, convId: '', taps: 0,
+  followup: false, patientWait: false, waitPrompt: '', byVoice: true, typing: false, acted: false, convId: '', taps: 0,
 };
 const subs = new Set();
 let raf = 0;
@@ -130,7 +131,7 @@ function switchToTyping() {
 }
 
 // ---------------------------------------------------------------- the turn
-function listen() {
+function listen(patient = false) {
   if (A.typing) return;
   cancelClose();
   stopSpeaking();
@@ -141,6 +142,8 @@ function listen() {
     return;
   }
   A.phase = 'listening';
+  A.patientWait = patient;
+  if (!patient) A.waitPrompt = '';
   A.partial = '';
   A.error = '';
   A.errorAction = null;
@@ -149,13 +152,60 @@ function listen() {
   changed();
   startListening({
     vad: true,
-    onPartial: (t) => { A.partial = t; changed(); },
-    onFinal: (t, reason) => heard((t || '').trim(), reason),
+    followup: A.followup,
+    patient,
+    maxMs: patient ? 26000 : 30000,
+    onPartial: (t) => { A.partial = t; if (t) A.waitPrompt = ''; changed(); },
+    onFinal: (t, reason, analysis) => heard((t || '').trim(), reason, analysis),
   });
 }
 
-function heard(text, reason) {
+function heard(text, reason, analysis) {
   if (A.phase !== 'listening') return;
+  const intent = analysis && analysis.intent;
+  const lang = (analysis && analysis.lang) || V.lastLang || 'en-IN';
+
+  // 1. Instant local stop ("ruko", "bas karo", "rehne do", "stop") — <50ms, zero LLM call
+  if (intent === 'stop_now') {
+    bridge.call('stop');
+    stopSpeaking();
+    A.patientWait = false; A.waitPrompt = ''; A.followup = false; A.step = ''; A.acted = false;
+    A.heard = text;
+    A.answer = stopReply(lang);
+    A.phase = 'idle';
+    scheduleClose(2600);
+    changed();
+    return;
+  }
+
+  // 2. Explicit wait request ("ek minute", "ruko zara", "hold on") — stay listening 26s patiently
+  if (intent === 'wait_for_me') {
+    A.waitPrompt = waitReply(lang);
+    A.followup = false;
+    listen(true);
+    return;
+  }
+
+  // 3. Natural conversation ending ("bas itna hi", "theek hai shukriya", "no thanks", follow-up "achha/okay")
+  if (intent === 'end_conversation' || (A.followup && intent === 'backchannel_ack')) {
+    A.patientWait = false; A.waitPrompt = ''; A.followup = false;
+    A.heard = text;
+    A.answer = endReply(lang);
+    A.phase = 'answer';
+    scheduleClose(850);
+    changed();
+    return;
+  }
+
+  // 4. Pure vocal hum ("hmm", "umm") — never submit as a prompt
+  if (intent === 'hum_only') {
+    if (A.followup) { A.phase = 'answer'; scheduleClose(FOLLOWUP_CLOSE_MS); changed(); return; }
+    listen(A.patientWait);
+    return;
+  }
+
+  A.patientWait = false;
+  A.waitPrompt = '';
   if (text) return ask(text, true);
   if (reason && reason !== 'silence') voiceError(reason);
   else if (A.followup) { A.phase = 'answer'; scheduleClose(FOLLOWUP_CLOSE_MS); }
@@ -192,11 +242,20 @@ function finishTurn(text) {
   if (A.byVoice && V.speakReplies) {
     A.phase = 'speaking';
     changed();
-    speak(speakable(text), () => {
-      if (A.phase !== 'speaking') return;
-      A.followup = true;
-      listen();
-    });
+    speak(
+      speakable(text),
+      () => {
+        if (A.phase !== 'speaking') return;
+        A.followup = true;
+        listen(false);
+      },
+      () => {
+        // Live acoustic barge-in: user spoke over OpenMuse — stop and listen immediately!
+        if (A.phase !== 'speaking') return;
+        A.followup = false;
+        listen(false);
+      }
+    );
   } else {
     A.phase = 'answer';
     scheduleClose(IDLE_CLOSE_MS * 2);
@@ -285,10 +344,16 @@ function CoreButton() {
     else listen();
   };
   const label = {
-    listening: 'Tap when finished speaking',
+    listening: V.holding === 'hold'
+      ? 'Paused — take your time, still listening…'
+      : V.holding === 'hum'
+        ? 'Go ahead, I\'m listening…'
+        : A.patientWait
+          ? 'Waiting patiently — speak whenever ready'
+          : 'Tap when finished speaking',
     thinking: 'Thinking…',
     working: 'Operating phone…',
-    speaking: 'Tap to interrupt',
+    speaking: 'Speak or tap to interrupt',
   }[p] || 'Tap to speak';
   return html`<div class="as-mo-wrap">
     <${Mascot} state=${coreState()} level=${p === 'listening' ? V.level * 100 : 0} size=${84} tap=${A.taps} onClick=${tap} label=${label} />
@@ -331,12 +396,17 @@ function TypeBox() {
 function Card() {
   const p = A.phase;
   const you = p === 'listening' ? A.partial : A.heard;
-  const placeholder = p === 'listening' && !A.partial ? (A.followup ? 'Anything else?' : 'Listening…') : '';
+  const placeholder = p === 'listening' && !A.partial
+    ? (A.waitPrompt || (A.followup ? 'Anything else?' : 'Listening…'))
+    : '';
+  const tagText = p === 'listening'
+    ? (V.holding === 'hold' ? 'Holding' : A.patientWait ? 'Waiting' : 'Voice')
+    : p === 'thinking' ? 'Thinking' : p === 'speaking' ? 'Speaking' : 'Assistant';
   const status = p === 'thinking' ? A.step || 'Thinking…' : p === 'idle' && !A.typing && !A.answer ? 'Tap the core to speak, or type below' : p === 'error' ? A.error : '';
   const showAnswer = A.answer && (p === 'speaking' || p === 'answer' || p === 'idle' || (p === 'listening' && A.followup) || (p === 'thinking' && A.live));
   return html`<div class=${'as-card' + (A.typing ? ' is-typing' : '')} role="dialog" aria-label="OpenMuse Assistant" onPointerDown=${cancelClose}>
     <div class="as-top">
-      <span class="as-brand"><${BrandMark} size=${16} /><span>OpenMuse</span><span class="as-tag">${p === 'listening' ? 'Voice' : p === 'thinking' ? 'Thinking' : 'Assistant'}</span></span>
+      <span class="as-brand"><${BrandMark} size=${16} /><span>OpenMuse</span><span class="as-tag">${tagText}</span></span>
       <span class="as-grow" />
       <button type="button" class="as-icon" onClick=${openInApp} aria-label="Open full app"><${Icon} name="expand" size=${16} /></button>
       <button type="button" class="as-icon" onClick=${close} aria-label="Dismiss assistant"><${Icon} name="x" size=${19} /></button>

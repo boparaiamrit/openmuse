@@ -41,6 +41,8 @@ public class MainActivity extends Activity implements Host {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         Window w = getWindow();
+        Gpu.enablePeakWindow(w);
+        Gpu.warmUp(this);
         w.setStatusBarColor(Color.TRANSPARENT);
         w.setNavigationBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);

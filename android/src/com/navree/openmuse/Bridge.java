@@ -108,6 +108,20 @@ public class Bridge {
 
     @JavascriptInterface public void refreshModels() { brain().testKey(); }
 
+    @JavascriptInterface public String setSarvamKey(String key) {
+        String r = Prefs.setSarvamKey(ctx(), key);
+        brain().broadcast(J.o("type", "settings"));
+        if ("ok".equals(r)) brain().testSarvamKey();
+        return r;
+    }
+
+    @JavascriptInterface public void clearSarvamKey() {
+        Prefs.clearSarvamKey(ctx());
+        brain().broadcast(J.o("type", "settings"));
+    }
+
+    @JavascriptInterface public void testSarvamKey() { brain().testSarvamKey(); }
+
     // ---------------------------------------------------------------- basics
 
     @JavascriptInterface public boolean isBubble() { return host.isBubble(); }
@@ -146,12 +160,18 @@ public class Bridge {
     @JavascriptInterface public boolean speechAvailable() { return host.voice().available(); }
     @JavascriptInterface public boolean hasMic() { return host.voice().hasMic(); }
     @JavascriptInterface public void requestMic() { onUi(() -> host.voice().requestMic()); }
-    @JavascriptInterface public void listen(final String lang) { onUi(() -> host.voice().start(lang)); }
-    @JavascriptInterface public void listenOffline(final String lang) { onUi(() -> host.voice().start(lang, true)); }
+    @JavascriptInterface public void listen(final String lang) { onUi(() -> host.voice().start(lang, false, false)); }
+    @JavascriptInterface public void listenOffline(final String lang) { onUi(() -> host.voice().start(lang, true, false)); }
+    @JavascriptInterface public void listenTurn(final String lang, final boolean offline, final boolean followup) {
+        onUi(() -> host.voice().start(lang, offline, followup));
+    }
     @JavascriptInterface public boolean offlineSpeechAvailable() { return Recognizers.offlineAvailable(ctx()); }
     @JavascriptInterface public void stopListening() { onUi(() -> host.voice().stop()); }
     @JavascriptInterface public void cancelListening() { onUi(() -> host.voice().cancel()); }
     @JavascriptInterface public void speak(final String text, final String lang) { onUi(() -> host.voice().speak(text, lang)); }
+    @JavascriptInterface public void previewVoice(final String text, final String lang, final String speaker) {
+        onUi(() -> host.voice().preview(text, lang, speaker));
+    }
     /** Pause other audio for the whole conversation (true) or let it play again (false). */
     @JavascriptInterface public void audioFocus(final boolean on) { onUi(() -> host.voice().pin(on)); }
     @JavascriptInterface public void stopSpeaking() { onUi(() -> host.voice().stopSpeaking()); }
@@ -273,4 +293,34 @@ public class Bridge {
     }
 
     @JavascriptInterface public String getAppLog() { return AppLog.dump(); }
+
+    @JavascriptInterface public String gpuInfo() { return Gpu.probe(ctx()).toString(); }
+
+    // ------------------------------------ On-Device Sarvam Mobile GPU Inference
+    @JavascriptInterface public String localGpuState() { return SarvamLocalGpu.get(ctx()).stateJson().toString(); }
+
+    @JavascriptInterface public String downloadLocalGpuModel(String id, String customUrl) {
+        return SarvamLocalGpu.get(ctx()).startDownload(id, customUrl);
+    }
+
+    @JavascriptInterface public void cancelLocalGpuDownload() { SarvamLocalGpu.get(ctx()).cancelDownload(); }
+
+    @JavascriptInterface public void selectLocalGpuModel(String id) { SarvamLocalGpu.get(ctx()).selectModel(id); }
+
+    @JavascriptInterface public void deleteLocalGpuModel(String id) { SarvamLocalGpu.get(ctx()).deleteModel(id); }
+
+    @JavascriptInterface public void benchmarkLocalGpu() { SarvamLocalGpu.get(ctx()).runBenchmarkAsync(); }
+
+    @JavascriptInterface public String setHfToken(String token) {
+        String r = Prefs.setHfToken(ctx(), token);
+        brain().broadcast(J.o("type", "settings"));
+        brain().broadcast(J.put(SarvamLocalGpu.get(ctx()).stateJson(), "type", "local-gpu"));
+        return r;
+    }
+
+    @JavascriptInterface public void clearHfToken() {
+        Prefs.clearHfToken(ctx());
+        brain().broadcast(J.o("type", "settings"));
+        brain().broadcast(J.put(SarvamLocalGpu.get(ctx()).stateJson(), "type", "local-gpu"));
+    }
 }

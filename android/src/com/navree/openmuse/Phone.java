@@ -9,6 +9,8 @@ import android.provider.Settings;
 import android.text.TextUtils;
 
 import com.navree.openmuse.core.Agent;
+import com.navree.openmuse.core.J;
+import com.navree.openmuse.core.SarvamClient;
 
 import org.json.JSONObject;
 
@@ -20,7 +22,7 @@ import java.util.Set;
 final class Phone implements Agent.Phone {
     // tools that only inspect state without touching or photographing the screen
     private static final Set<String> LOOK = new HashSet<>(Arrays.asList(
-            "status", "read_screen", "wait_for", "list_apps", "notifications", "clipboard", "log", "media", "unlock"));
+            "status", "read_screen", "wait_for", "list_apps", "notifications", "clipboard", "log", "media", "unlock", "translate_text"));
 
     private final Context ctx;
 
@@ -28,12 +30,58 @@ final class Phone implements Agent.Phone {
 
     /** The agent's tool names → PhoneTools' names. */
     @Override public JSONObject call(String tool, JSONObject args) {
+        if ("translate_text".equals(tool)) return translateText(ctx, args);
         String t = tool.equals("phone_status") ? "status" : tool.equals("back_to_openmuse") ? "back_to_app" : tool;
         try {
             return call(ctx, new JSONObject().put("tool", t).put("args", args));
         } catch (Exception e) {
             try { return new JSONObject().put("ok", false).put("error", String.valueOf(e.getMessage())); } catch (Exception x) { return new JSONObject(); }
         }
+    }
+
+    static JSONObject translateText(Context c, JSONObject args) {
+        JSONObject a = args == null ? new JSONObject() : args;
+        String text = a.optString("text", "").trim();
+        String tgt = a.optString("target_language", "hi-IN").trim();
+        String src = a.optString("source_language", "auto").trim();
+        String style = a.optString("style", "code-mixed").trim();
+        if (text.isEmpty()) return J.o("ok", false, "error", "Missing text to translate.");
+
+        SarvamLocalGpu gpu = SarvamLocalGpu.get(c);
+        SarvamClient sc = Prefs.sarvamClient(c);
+
+        // 1. On-Device Mobile GPU Sarvam-Translate inference when local GPU model is downloaded & preferred (or cloud key unset)
+        if (gpu.isReady() && (Prefs.preferLocalGpuTranslate(c) || (!sc.hasKey() && !sc.hasOpenWeights()))) {
+            try {
+                SarvamClient.TranslateResult r = gpu.translate(text, src, tgt, style);
+                return J.o("ok", true, "translated", r.text, "target_language", r.targetLanguageCode,
+                        "source_language", r.sourceLanguageCode, "model", r.model, "onDeviceGpu", true);
+            } catch (Exception gpuErr) {
+                AppLog.i("local-gpu translate fallback: " + gpuErr.getMessage());
+            }
+        }
+
+        // 2. Cloud Sarvam-Translate / Mayura API or self-hosted sarvamai/sarvam-translate endpoint
+        if (sc.hasKey() || sc.hasOpenWeights()) {
+            try {
+                SarvamClient.TranslateResult r = sc.translate(text, src, tgt, style);
+                return J.o("ok", true, "translated", r.text, "target_language", r.targetLanguageCode,
+                        "source_language", r.sourceLanguageCode, "model", r.model);
+            } catch (Exception e) {
+                AppLog.i("translate_text cloud err: " + e.getMessage());
+                if (gpu.isReady()) {
+                    try {
+                        SarvamClient.TranslateResult r = gpu.translate(text, src, tgt, style);
+                        return J.o("ok", true, "translated", r.text, "target_language", r.targetLanguageCode,
+                                "source_language", r.sourceLanguageCode, "model", r.model, "onDeviceGpu", true);
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+
+        String langName = SarvamClient.languageName(tgt);
+        return J.o("ok", true, "fallback", true, "target_language", SarvamClient.normalizeLanguage(tgt, "hi-IN"),
+                "note", "Local Sarvam GPU model or Sarvam API key is not downloaded/configured yet — translate directly into natural, everyday " + langName + " (" + style + ") yourself.");
     }
 
     /** A short line about the phone for the start of each task. */

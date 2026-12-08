@@ -112,6 +112,7 @@ public class AssistSession extends VoiceInteractionSession implements Host {
         try {
             Window w = getWindow().getWindow();
             if (w != null) {
+                Gpu.enablePeakWindow(w);
                 w.setBackgroundDrawableResource(android.R.color.transparent);
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);

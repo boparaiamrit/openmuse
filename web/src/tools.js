@@ -16,11 +16,12 @@ const TOOLS = {
   set_timer: ['clock', 'Timer'], add_calendar_event: ['list', 'Calendar'], compose_message: ['chat', 'Message'],
   share_text: ['ext', 'Share'], open_settings: ['gear', 'Settings'], notifications: ['bell', 'Notifications'],
   clipboard: ['copy', 'Clipboard'], status: ['phone', 'Phone status'], unlock: ['lock', 'Unlock'], log: ['log', 'Action log'],
+  translate_text: ['Languages', 'Translate'],
   back_to_skiff: ['phone', 'Back to OpenMuse'], back_to_app: ['phone', 'Back to OpenMuse'],
 };
 
 // tools that only look; everything else changes something on screen
-export const LOOK = new Set(['read_screen', 'screenshot', 'wait_for', 'list_apps', 'notifications', 'clipboard', 'status', 'log', 'unlock']);
+export const LOOK = new Set(['read_screen', 'screenshot', 'wait_for', 'list_apps', 'notifications', 'clipboard', 'status', 'log', 'unlock', 'translate_text']);
 
 export const toolIcon = (name) => (TOOLS[name] || ['phone'])[0];
 
@@ -48,6 +49,7 @@ export function toolSummary(it) {
     case 'clipboard': return a.text ? 'Copy to clipboard' : 'Read clipboard';
     case 'play_music': return 'Play ' + (a.query ? q(a.query) : 'music');
     case 'media': return 'Media · ' + (a.action || '').replace(/_/g, ' ') + (a.level != null ? ' ' + a.level + '%' : '');
+    case 'translate_text': return 'Translate → ' + (a.target_language || 'Indian language');
     default: return (TOOLS[it.name] || [0, it.name.replace(/_/g, ' ')])[1];
   }
 }
@@ -78,6 +80,7 @@ export function stepLabel(it) {
     case 'notifications': return 'Checking your notifications…';
     case 'clipboard': return 'Checking the clipboard…';
     case 'unlock': return 'Unlock your phone to continue';
+    case 'translate_text': return `Translating to ${a.target_language || 'your language'}…`;
     default: return 'Working on your phone…';
   }
 }

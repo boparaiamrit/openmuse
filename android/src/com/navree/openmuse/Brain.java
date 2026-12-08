@@ -177,4 +177,15 @@ final class Brain implements Agent.Listener {
             broadcast(J.o("type", "settings"));
         }, "openmuse-models").start();
     }
+
+    /** Verifies Sarvam AI / sarvam-translate credentials and broadcasts a "sarvam" event. */
+    void testSarvamKey() {
+        new Thread(() -> {
+            JSONObject res = Prefs.sarvamClient(ctx).verify();
+            J.put(res, "type", "sarvam");
+            AppLog.i("sarvam: " + res.optString("message"));
+            broadcast(res);
+            broadcast(J.o("type", "settings"));
+        }, "openmuse-sarvam").start();
+    }
 }

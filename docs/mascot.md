@@ -2,7 +2,9 @@
 
 OpenMuse ships **Muse Core**, a machined obsidian and solar-amber kinetic optical core that reflects what the phone agent is doing across Chat, the floating Bubble, and the Side-Button Digital Assistant.
 
-By default, Muse Core renders as a zero-dependency, hardware-accelerated **SVG + CSS/JS state machine** ([`web/src/mascot.js`](../web/src/mascot.js) and [`web/src/mascot.css`](../web/src/mascot.css)). When you drop a compiled Rive file at **`web/assets/mascot.riv`** and rebuild, OpenMuse automatically bundles the local Rive WebAssembly runtime (`mascot-rive.js` + `rive.wasm`, zero CDN calls) and switches every `<Mascot />` instance to your Rive artboard.
+By default, Muse Core renders as a **120Hz WebGL2 (`#version 300 es`, fallback WebGL1) physically-based GLSL Fragment Shader** ([`web/src/mascot-gl.js`](../web/src/mascot-gl.js) and [`web/src/mascot.js`](../web/src/mascot.js)) running on a single shared hardware GPU context across all mounted cores, with automatic vector SVG fallback ([`web/src/mascot.css`](../web/src/mascot.css)) for `prefers-reduced-motion` or headless environments. On Android 13+, the floating bubble's outer ring also runs a native **AGSL `RuntimeShader`** ([`RingView.java`](../android/src/com/navree/openmuse/RingView.java)) directly on Android's Vulkan/Skia `RenderThread`.
+
+When you drop a compiled Rive file at **`web/assets/mascot.riv`** and rebuild, OpenMuse automatically bundles the local Rive WebAssembly runtime (`mascot-rive.js` + `rive.wasm`, zero CDN calls) and switches every `<Mascot />` instance to your Rive artboard.
 
 ---
 

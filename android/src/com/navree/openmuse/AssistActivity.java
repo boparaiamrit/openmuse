@@ -52,6 +52,7 @@ public class AssistActivity extends Activity implements Host {
         }
         current = this;
         Window w = getWindow();
+        Gpu.enablePeakWindow(w);
         w.setBackgroundDrawableResource(android.R.color.transparent);
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         w.setStatusBarColor(Color.TRANSPARENT);

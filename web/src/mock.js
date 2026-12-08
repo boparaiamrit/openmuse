@@ -30,6 +30,36 @@ export function installMock(params) {
     spentUsd: 0.37,
     policy: 'risky',
     sensitiveScreenshots: false,
+    hasSarvamKey: params.has('sarvam'),
+    sarvamKeySource: params.has('sarvam') ? 'app' : 'none',
+    sarvamKeyHint: params.has('sarvam') ? '…9d4e' : '',
+    sarvamMode: 'codemix',
+    sarvamSpeaker: 'simran',
+    sarvamPace: 1.04,
+    voiceEngine: 'auto',
+    bargeIn: true,
+    preferLocalGpuTranslate: true,
+    hasHfToken: false,
+    hfTokenHint: '',
+    sarvamTranslateUrl: '',
+    customLocalGpuUrl: '',
+  };
+  const localGpu = {
+    supported: true,
+    ready: params.has('gpuready'),
+    activeId: params.has('gpuready') ? 'indic-fast-0.5b-gpu' : '',
+    loadedId: params.has('gpuready') ? 'indic-fast-0.5b-gpu' : '',
+    backend: 'GPU (OpenCL / GLES Compute)',
+    deviceRamMb: 11840,
+    freeStorageMb: 64200,
+    downloadingId: '',
+    downloadPercent: 0,
+    models: [
+      { id: 'gemma3-1b-indic-gpu', title: 'Gemma-3 1B Indic Translate (INT4 · GPU)', subtitle: 'Same Gemma-3 256k Indic vocab as sarvamai/sarvam-translate · 22 Indian languages + Hinglish', approxMb: 529, gated: true, downloaded: false, active: false, downloading: false, percent: 0 },
+      { id: 'indic-fast-0.5b-gpu', title: 'Fast Multilingual Translate 0.5B (Q8 · GPU)', subtitle: 'Public instant download (no HF token) · ultra-low latency mobile GPU translation', approxMb: 520, gated: false, downloaded: params.has('gpuready'), active: params.has('gpuready'), downloading: false, percent: params.has('gpuready') ? 100 : 0 },
+      { id: 'indic-pro-1.5b-gpu', title: 'Pro Indic & Code-Mix Translate 1.5B (Q8 · GPU)', subtitle: 'Public download (no HF token) · richer Hinglish, Hindi, Punjabi, Tamil & regional idioms', approxMb: 1524, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
+      { id: 'custom-sarvam-task', title: 'Custom sarvam-translate / Gemma-3n Audio (.task)', subtitle: 'Load a converted sarvamai/sarvam-translate.task or multimodal Gemma-3n Audio+Translate .task URL', approxMb: 0, gated: false, downloaded: false, active: false, downloading: false, percent: 0 },
+    ],
   };
   const phone = {
     on: !params.has('phoneoff'),
@@ -226,10 +256,20 @@ export function installMock(params) {
   }
 
   // ---------------------------------------------------------------- voice
-  const phrases = ['Summarize my notifications', 'Reply to Alex that I\'ll be there by 7', 'Start a ten minute timer for tea'];
+  const phrases = [
+    'Mummy ko WhatsApp pe bolo main 10 minute mein ghar pahunch raha hoon',
+    'Summarize my notifications',
+    'Start a ten minute timer for masala chai',
+  ];
   let phraseN = 0, listenTimers = [];
   function listen() {
     listenTimers.forEach(clearTimeout); listenTimers = [];
+    if (demo === 'hold') {
+      voice({ type: 'ready' });
+      listenTimers.push(setTimeout(() => voice({ type: 'level', db: 5.5 }), 180));
+      listenTimers.push(setTimeout(() => voice({ type: 'partial', text: 'WhatsApp kholo aur…', holding: true, reason: 'hold' }), 420));
+      return;
+    }
     const words = phrases[phraseN++ % phrases.length].split(' ');
     voice({ type: 'ready' });
     let k = 0;
@@ -303,9 +343,13 @@ export function installMock(params) {
     getSettings: () => JSON.stringify(settings),
     setSettings(json) {
       const p = JSON.parse(json || '{}');
-      for (const k of ['baseUrl', 'model', 'effort', 'sparkId', 'wonderId', 'maxSteps', 'budgetUsd', 'policy', 'sensitiveScreenshots']) if (k in p) settings[k] = p[k];
+      for (const k of [
+        'baseUrl', 'model', 'effort', 'sparkId', 'wonderId', 'maxSteps', 'budgetUsd', 'policy', 'sensitiveScreenshots',
+        'sarvamMode', 'sarvamSpeaker', 'sarvamPace', 'voiceEngine', 'bargeIn', 'preferLocalGpuTranslate', 'sarvamTranslateUrl', 'customLocalGpuUrl',
+      ]) if (k in p) settings[k] = p[k];
       if ('policy' in p) phone.policy = p.policy;
       emit({ type: 'settings' });
+      return 'ok';
     },
     setApiKey(key) {
       key = (key || '').trim();
@@ -321,8 +365,89 @@ export function installMock(params) {
     testKey() { this.refreshModels(); },
     refreshModels() {
       setTimeout(() => emit(settings.hasKey
-        ? { type: 'models', ok: true, models: ['muse-spark-1', 'muse-spark-1-mini', 'muse-wonder-1', 'muse-wonder-1-preview'], spark: 'muse-spark-1', wonder: 'muse-wonder-1', message: 'Key works. 4 models available.' }
-        : { type: 'models', ok: false, models: [], message: 'No API key set.' }), 900);
+        ? { type: 'models', ok: true, models: ['muse-spark-1.3', 'muse-wonder-1.0'], spark: 'muse-spark-1.3', wonder: 'muse-wonder-1.0', message: 'Connected. Spark: muse-spark-1.3. Wonder: muse-wonder-1.0.' }
+        : { type: 'models', ok: false, models: [], message: 'No API key set.' }), 600);
+    },
+    setSarvamKey(key) {
+      key = (key || '').trim();
+      if (key.length < 8) return 'That does not look like a Sarvam API key.';
+      Object.assign(settings, { hasSarvamKey: true, sarvamKeySource: 'app', sarvamKeyHint: '…' + key.slice(-4) });
+      emit({ type: 'settings' });
+      this.testSarvamKey();
+      return 'ok';
+    },
+    clearSarvamKey() {
+      Object.assign(settings, { hasSarvamKey: false, sarvamKeySource: 'none', sarvamKeyHint: '' });
+      emit({ type: 'settings' });
+    },
+    testSarvamKey() {
+      setTimeout(() => emit(settings.hasSarvamKey
+        ? { type: 'sarvam', ok: true, model: 'mayura:v1', message: 'Connected to Sarvam AI (mayura:v1 · Saaras v4 · Bulbul v3). Sample: "Namaste, aap kaise hain?"' }
+        : { type: 'sarvam', ok: false, message: 'No Sarvam API key set.' }), 500);
+    },
+    gpuInfo: () => JSON.stringify({
+      hardwareAccelerated: true,
+      renderer: 'Adreno (TM) 750 · OpenGL ES 3.2',
+      pipeline: 'AGSL Vulkan/Skia + WebGL2',
+      peakHz: 120,
+      activeHz: 120,
+      agsl: true,
+      wideColor: true,
+    }),
+    localGpuState: () => JSON.stringify(localGpu),
+    downloadLocalGpuModel(mid) {
+      const m = localGpu.models.find((x) => x.id === mid);
+      if (!m) return 'Unknown model';
+      if (m.gated && !settings.hasHfToken) return 'Add a Hugging Face read token (hf_…) below first, or pick a public GPU model.';
+      localGpu.downloadingId = mid;
+      m.downloading = true; m.percent = 18;
+      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)) });
+      setTimeout(() => {
+        m.downloading = false; m.downloaded = true; m.percent = 100;
+        localGpu.models.forEach((x) => { x.active = x.id === mid; });
+        localGpu.downloadingId = ''; localGpu.ready = true; localGpu.activeId = mid;
+        emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)), ok: true, message: m.title + ' downloaded & ready on Mobile GPU.' });
+      }, 900);
+      return 'ok';
+    },
+    cancelLocalGpuDownload() {
+      localGpu.models.forEach((x) => { x.downloading = false; });
+      localGpu.downloadingId = '';
+      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)) });
+    },
+    selectLocalGpuModel(mid) {
+      localGpu.models.forEach((x) => { x.active = x.id === mid && x.downloaded; });
+      localGpu.activeId = mid;
+      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)), ok: true, message: 'Active GPU model updated.' });
+    },
+    deleteLocalGpuModel(mid) {
+      const m = localGpu.models.find((x) => x.id === mid);
+      if (m) { m.downloaded = false; m.active = false; m.percent = 0; }
+      const next = localGpu.models.find((x) => x.downloaded);
+      localGpu.ready = !!next; localGpu.activeId = next ? next.id : '';
+      if (next) next.active = true;
+      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)), ok: true, message: 'Model removed from phone storage.' });
+    },
+    benchmarkLocalGpu() {
+      setTimeout(() => emit({
+        type: 'local-gpu',
+        ...JSON.parse(JSON.stringify(localGpu)),
+        ok: true,
+        message: 'GPU verified (GPU OpenCL / GLES Compute · 74.2 tok/s · 186 ms): "Mummy ko bata do main traffic mein hoon aur 15 minute mein ghar pahunch jaunga."',
+      }), 500);
+    },
+    setHfToken(tok) {
+      tok = (tok || '').trim();
+      if (tok.length < 8) return 'Invalid Hugging Face token';
+      settings.hasHfToken = true; settings.hfTokenHint = '…' + tok.slice(-4);
+      emit({ type: 'settings' });
+      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)) });
+      return 'ok';
+    },
+    clearHfToken() {
+      settings.hasHfToken = false; settings.hfTokenHint = '';
+      emit({ type: 'settings' });
+      emit({ type: 'local-gpu', ...JSON.parse(JSON.stringify(localGpu)) });
     },
 
     // phone
@@ -350,6 +475,10 @@ export function installMock(params) {
       if (!flags.mic) { voice({ type: 'error', error: 'permission' }); return; }
       listen();
     },
+    listenTurn() {
+      if (!flags.mic) { voice({ type: 'error', error: 'permission' }); return; }
+      listen();
+    },
     offlineSpeechAvailable: ok,
     stopListening() { listenTimers.forEach(clearTimeout); listenTimers = []; voice({ type: 'end' }); voice({ type: 'final', text: phrases[(phraseN - 1) % phrases.length] }); },
     cancelListening() { listenTimers.forEach(clearTimeout); listenTimers = []; },
@@ -357,6 +486,9 @@ export function installMock(params) {
       clearTimeout(ttsTimer);
       voice({ type: 'tts-start' });
       ttsTimer = setTimeout(() => voice({ type: 'tts-done' }), Math.min(6000, 800 + (text || '').length * 45));
+    },
+    previewVoice(text) {
+      this.speak(text || 'Namaste!');
     },
     stopSpeaking() { clearTimeout(ttsTimer); },
     audioFocus() {},
@@ -384,7 +516,7 @@ export function installMock(params) {
     copyText(t) { try { navigator.clipboard.writeText(t); } catch {} },
     readClipboard: () => '',
     toast(m) { console.info('[mock toast]', m); },
-    appVersion: () => '0.2.0',
+    appVersion: () => '0.3.0',
     getAppLog: () => [
       new Date(now - 90e3).toISOString() + ' I MuseService: started',
       new Date(now - 60e3).toISOString() + ' I Agent: task c1 model=spark steps=7',

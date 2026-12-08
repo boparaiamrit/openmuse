@@ -492,6 +492,7 @@ html.kb-open .composer { padding-bottom: calc(8px + var(--safe-b)); }
 .tpl {
   position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 102px; padding: 12px; border-radius: 18px; text-align: left;
   background: var(--panel); border: 1px solid var(--border); box-shadow: var(--rim);
+  contain: layout style paint;
   transition: transform 0.12s ease, border-color 0.15s, background 0.15s;
 }
 .tpl:active { transform: scale(0.975); border-color: color-mix(in srgb, var(--c) 55%, transparent); background: var(--raised); }
@@ -573,6 +574,38 @@ html.kb-open .composer { padding-bottom: calc(8px + var(--safe-b)); }
 .tag.denied { background: rgba(245, 158, 11, 0.14); color: var(--accent-hi); }
 .log.full { margin: 0; white-space: pre-wrap; word-break: break-all; font: 12px/1.5 ui-monospace, "Cascadia Mono", "Roboto Mono", monospace; color: #D8DCE6; background: var(--sunk); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
 .about-row { display: flex; align-items: center; gap: 12px; }
+
+/* Mobile GPU & Local Sarvam Model Hub */
+.gpu-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  padding: 10px 12px; border-radius: var(--r);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.08), rgba(16, 185, 129, 0.04));
+  border: 1px solid rgba(245, 158, 11, 0.24);
+}
+.gpu-spec { flex: 1; min-width: 180px; }
+.gpu-spec-title { font-size: 13.5px; font-weight: 650; color: var(--text); }
+.gpu-spec-sub { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.prosody-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.pchip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 560; color: #D8DCE6;
+  background: var(--raised); border: 1px solid var(--border);
+}
+.pchip i { width: 5px; height: 5px; border-radius: 50%; background: var(--ok); display: inline-block; }
+
+.gpu-models { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+.gpu-mcard {
+  display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; border-radius: 14px;
+  background: var(--raised); border: 1px solid var(--border);
+}
+.gpu-mcard.active { border-color: rgba(16, 185, 129, 0.42); background: linear-gradient(180deg, rgba(16, 185, 129, 0.07), var(--raised)); }
+.gpu-mtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.gpu-mtitle { font-size: 13.5px; font-weight: 640; color: var(--text); line-height: 1.3; }
+.gpu-msub { font-size: 12px; color: var(--muted); line-height: 1.38; margin-top: 2px; }
+.gpu-msize { font-size: 11.5px; font-weight: 620; color: var(--accent-hi); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gpu-mbar { width: 100%; height: 6px; border-radius: 999px; background: var(--sunk); overflow: hidden; border: 1px solid var(--line); }
+.gpu-mbar > span { display: block; height: 100%; border-radius: 999px; background: var(--grad); transition: width 0.22s ease; }
+.gpu-macts { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 
 /* ---------------------------------------------------------------- bubble (?mini=1) & height states */
 html.mini, html.mini body { background: var(--bg); }

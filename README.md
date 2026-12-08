@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/boparaiamrit/openmuse/releases/latest"><img alt="Download APK (~486 KB)" src="https://img.shields.io/badge/download-APK%20(~486%20KB)-F59E0B?style=for-the-badge&labelColor=08090C&logoColor=08090C"></a>
+  <a href="https://github.com/boparaiamrit/openmuse/releases/latest"><img alt="Download APK (~11.6 MB)" src="https://img.shields.io/badge/download-APK%20(~11.6%20MB)-F59E0B?style=for-the-badge&labelColor=08090C&logoColor=08090C"></a>
   <img alt="Android 8.0+ · Target SDK 35" src="https://img.shields.io/badge/android-8.0%2B%20%C2%B7%20SDK%2035-38BDF8?style=for-the-badge&labelColor=08090C">
   <img alt="Muse Spark & Wonder" src="https://img.shields.io/badge/meta%20api-Spark%20%C2%B7%20Wonder-FBBF24?style=for-the-badge&labelColor=08090C">
-  <img alt="No Ubuntu · No Root" src="https://img.shields.io/badge/ubuntu%20%2F%20root-not%20needed-10B981?style=for-the-badge&labelColor=08090C">
+  <img alt="Sarvam AI + Mobile GPU" src="https://img.shields.io/badge/indian%20voice-Sarvam%20%C2%B7%20Local%20GPU-10B981?style=for-the-badge&labelColor=08090C">
   <img alt="MIT or Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-F4F4F6?style=for-the-badge&labelColor=08090C">
 </p>
 
@@ -23,7 +23,7 @@
 
 **OpenMuse** takes everything magical about [Skiff](https://github.com/boparaiamrit/skiff)'s Android phone control — hands that read and tap any screen, a side-button voice assistant that replaces Gemini/Google Assistant, a floating chat bubble over every app, and 108 one-tap workflows — and **removes Ubuntu, `proot`, Claude Code, and the local Go daemon completely**.
 
-Instead of a 250 MB Linux container, a pure-Java agent loop inside a tiny **~486 KB APK** (`targetSdkVersion 35`) streams directly from **Meta's Model API (`https://api.meta.ai/v1`)** using **Muse Spark** and **Muse Wonder**, crafted in an **Obsidian Machined Precision** hardware UI with **Muse Core** (an 8-state kinetic optical core with a drop-in **Rive** slot) and bespoke duotone emblems across all 13 workflow domains.
+Instead of a 250 MB Linux container, a pure-Java agent loop inside a self-contained **~11.6 MB APK** (`targetSdkVersion 35`) streams directly from **Meta's Model API (`https://api.meta.ai/v1`)** using **Muse Spark** and **Muse Wonder** — paired with **Sarvam AI** (`Saaras v4` Hinglish/Indian STT, `Bulbul v3` human Indian voices, and `sarvamai/sarvam-translate`), a **human conversational turn-taking & prosody engine** (humming filter, mid-sentence pause holding, live hardware-AEC barge-in), **120Hz WebGL2 & AGSL mobile GPU shaders**, and **on-device Mobile GPU local inference** (`MediaPipe Backend.GPU`).
 
 <p align="center">
   <img src="docs/assets/screens.jpg" alt="OpenMuse home screen, bespoke 108-workflow gallery, live multi-step phone execution, side-button voice assistant, and Setup readiness dashboard" width="100%">
@@ -41,16 +41,22 @@ Switch anytime between **Muse Spark** (`muse-spark-1.3`, fast everyday phone dri
 </td>
 <td width="50%" valign="top">
 
-**No Ubuntu, no Termux, ~486 KB APK**<br>
-Zero 250 MB rootfs download, zero background Linux processes, zero local TCP ports, and **Target SDK 35** (eliminating Skiff's API 28 "built for an older version of Android" warning). Install and start in 10 seconds.
+**Human Indian Voice, Prosody & Sarvam AI**<br>
+Understands natural Hinglish & all 22 Indian languages (`Saaras v4` `codemix` + instant speech translation), speaks in warm human Indian voices (`Bulbul v3`), ignores vocal hums (*"umm / hmm"*), holds mid-thought pauses (*"WhatsApp kholo aur…"*), waits 25s on *"ek minute / ruko zara"*, halts in `<50ms` on *"ruko / bas karo"* or live echo-cancelled barge-in, and closes naturally on *"bas itna hi"*.
+
+</td>
+<td width="50%" valign="top">
+
+**120Hz Mobile GPU Shaders & Local GPU Inference**<br>
+Unlocks 90Hz/120Hz/144Hz ProMotion-class display modes + Display-P3 wide color, renders **Muse Core** via a **WebGL2 (`#version 300 es`) GLSL fragment shader** and the floating bubble via Android 13+ **AGSL `RuntimeShader`**, and bundles **MediaPipe GenAI `Backend.GPU`** (`OpenCL / GLES Compute`) for offline on-device `sarvam-translate` / Gemma-3 Indian translation & voice models.
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-**26 phone tools on every screen**<br>
-Reads the live accessibility tree or takes downscaled screenshots (with automatic screenshot-to-screen coordinate rescaling), taps, types, scrolls, opens apps, plays music, sets alarms/timers, drafts messages, and reads notifications.
+**27 phone & translation tools**<br>
+Reads the live accessibility tree or takes downscaled screenshots (with automatic screenshot-to-screen coordinate rescaling), taps, types, scrolls, opens apps, plays music, sets alarms/timers, drafts messages, reads notifications, and translates across 22 Indian languages & Hinglish (`translate_text`).
 
 </td>
 <td valign="top">
@@ -85,7 +91,7 @@ Prompt-injection wrappers around screen text, mandatory on-phone **Allow / Deny*
 </p>
 
 Muse Core is driven directly by the Java agent and voice lifecycle across all three surfaces (`idle`, `listening`, `thinking`, `acting`, `speaking`, `asking`, `happy`, `error`):
-- **Zero-dependency SVG out of the box:** Smooth CSS/JS poses, randomized natural blinks and glances, real-time room-noise-compensated microphone ripples, and `prefers-reduced-motion` support.
+- **120Hz WebGL2 GLSL Hardware Shader (`web/src/mascot-gl.js`):** Single shared GPU shader pipeline rendering an anisotropic brushed-titanium bezel, refractive sapphire dome, volumetric solar-amber/emerald/cyan plasma ring, 5-bar harmonic voice equalizer, and smooth exponential state morphing — with automatic vector SVG fallback for `prefers-reduced-motion`.
 - **Drop-in Rive support (`web/assets/mascot.riv`):** Author a `240×240` artboard with state machine **`Mo`** (`State` number `0..7`, `Level` number `0..100`, `Tap` trigger), save it as `web/assets/mascot.riv`, and run `.\build.ps1`. OpenMuse bundles `@rive-app/canvas` (`rive.wasm`) completely offline with zero CDN requests. Full designer spec in **[docs/mascot.md](docs/mascot.md)**.
 
 ---
@@ -149,6 +155,8 @@ Copy `.env.example` to `.env` in the repository root (`.env` is gitignored):
 
 ```ini
 META_API_KEY=your_meta_model_api_key_here
+# Optional: Sarvam AI subscription key for Saaras v4 Indian STT, Bulbul v3 TTS & Mayura/Sarvam-Translate
+SARVAM_API_KEY=
 ```
 
 - **Personal build (`.\build.ps1`):** Bakes `META_API_KEY` as the fallback key into `build/openmuse-personal.apk` so it works the instant you install it on your phone (you can still override or clear it in **Setup → Meta API**). *Never share `openmuse-personal.apk`.*
@@ -157,7 +165,7 @@ META_API_KEY=your_meta_model_api_key_here
 ### 2. Build & test commands
 
 ```powershell
-# Run the 41 offline agent-core & edge-case tests (fake Meta SSE server + fake phone)
+# Run the 62 offline agent-core, Indian turn-taking prosody & Sarvam AI tests
 powershell -ExecutionPolicy Bypass -File .\tools\test-core.ps1
 
 # Test live against Meta Muse Spark / Wonder from your PC before installing on a phone
@@ -177,9 +185,9 @@ cd web && node build.mjs --serve                              # -> http://localh
 
 | Path | What's inside |
 |---|---|
-| [`android/src/com/navree/openmuse/core/`](android/src/com/navree/openmuse/core) | Pure-Java agent engine (`MetaClient`, `Agent`, `Tools`, `Conversation`) — zero Android imports, runs on Android & desktop |
-| [`android/src/com/navree/openmuse/`](android/src/com/navree/openmuse) | Android app: `Brain`, `MuseService`, `Hands`, `PhoneTools`, `Bridge`, `WebHost`, `Prefs` (Keystore), `Bubble`, `AssistSession`, `AssistActivity`, `Recognizers`, `Voice` |
-| [`web/`](web) | Preact + htm UI, `mascot.js` (Muse Core SVG + Rive adapter), `workflow-icons.js` (13 bespoke emblems + duotone tiles), 108 templates, assistant card, and desktop mock bridge |
+| [`android/src/com/navree/openmuse/core/`](android/src/com/navree/openmuse/core) | Pure-Java agent, Sarvam & prosody engine (`MetaClient`, `SarvamClient`, `TurnTaking`, `Agent`, `Tools`, `Conversation`) — zero Android imports, runs on Android & desktop |
+| [`android/src/com/navree/openmuse/`](android/src/com/navree/openmuse) | Android app: `Brain`, `MuseService`, `Hands`, `PhoneTools`, `Gpu` (120Hz + Display-P3 + EGL probe), `RingView` (AGSL GPU shader), `SarvamLocalGpu` (MediaPipe `Backend.GPU`), `Bridge`, `WebHost`, `Prefs` (Keystore), `Bubble`, `AssistSession`, `AssistActivity`, `Recognizers`, `Voice` (Saaras + Bulbul + AEC barge-in) |
+| [`web/`](web) | Preact + htm UI, `mascot-gl.js` (120Hz WebGL2 GLSL shader core), `turntaking.js`, `workflow-icons.js` (13 bespoke emblems + duotone tiles), 108 templates, assistant card, and desktop mock bridge |
 | [`tools/`](tools) | Offline test suite (`AgentTest.java`), desktop live Meta API runner (`Live.java`), icon generator |
 | [`docs/`](docs) | Architecture, phone control, JS bridge contract, Mo Rive spec, and the 40+ edge-case matrix |
 

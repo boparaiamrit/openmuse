@@ -1,7 +1,9 @@
 import com.navree.openmuse.core.Agent;
 import com.navree.openmuse.core.Conversation;
 import com.navree.openmuse.core.J;
+import com.navree.openmuse.core.SarvamClient;
 import com.navree.openmuse.core.Tools;
+import com.navree.openmuse.core.TurnTaking;
 import com.sun.net.httpserver.HttpServer;
 
 import org.json.JSONArray;
@@ -51,8 +53,43 @@ public class AgentTest {
     static String finish(String reason) { return J.o("choices", J.arr(J.o("index", 0, "delta", new JSONObject(), "finish_reason", reason))).toString(); }
     static String usage(int in, int out) { return J.o("choices", new JSONArray(), "usage", J.o("prompt_tokens", in, "completion_tokens", out)).toString(); }
 
+    static final List<JSONObject> sarvamRequests = new CopyOnWriteArrayList<>();
+    static final List<String> sarvamRawBodies = new CopyOnWriteArrayList<>();
+
     static void startServer() throws Exception {
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/sarvam/", ex -> {
+            String path = ex.getRequestURI().getPath();
+            String apiKey = ex.getRequestHeaders().getFirst("api-subscription-key");
+            byte[] in = ex.getRequestBody().readAllBytes();
+            String raw = new String(in, StandardCharsets.UTF_8);
+            sarvamRawBodies.add(path + " [key=" + apiKey + "] " + raw);
+            JSONObject out;
+            if (path.endsWith("/speech-to-text")) {
+                out = J.o("request_id", "stt_1", "transcript", "Mummy ko WhatsApp pe bolo main pahunch gaya", "language_code", "hi-IN");
+            } else if (path.endsWith("/text-to-speech")) {
+                sarvamRequests.add(new JSONObject(raw));
+                byte[] wav = SarvamClient.buildWav(new short[]{0, 1200, -1200, 400}, 4, 22050);
+                String b64 = java.util.Base64.getEncoder().encodeToString(wav);
+                out = J.o("request_id", "tts_1", "audios", J.arr(b64));
+            } else if (path.endsWith("/translate")) {
+                JSONObject req = new JSONObject(raw);
+                sarvamRequests.add(req);
+                out = J.o("request_id", "tr_1", "translated_text", "हाँ जी, मैं 10 मिनट में पहुँच रहा हूँ।", "source_language_code", "en-IN");
+            } else if (path.endsWith("/chat/completions")) {
+                JSONObject req = new JSONObject(raw);
+                sarvamRequests.add(req);
+                out = J.o("choices", J.arr(J.o("message", J.o("role", "assistant", "content", "ਹਾਂ ਜੀ, ਮੈਂ ਘਰ ਪਹੁੰਚ ਗਿਆ ਹਾਂ।"))));
+            } else {
+                out = J.o("error", "unknown endpoint");
+            }
+            byte[] b = out.toString().getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, b.length);
+            OutputStream os = ex.getResponseBody();
+            os.write(b);
+            os.close();
+        });
         s.createContext("/v1/", ex -> {
             byte[] in = ex.getRequestBody().readAllBytes();
             if (ex.getRequestMethod().equals("POST")) requests.add(new JSONObject(new String(in, StandardCharsets.UTF_8)));
@@ -281,6 +318,93 @@ public class AgentTest {
         c = runTask(agent, "", "hi", cfg());
         check("generic 400 retried without stream_options", requests.size() == 2 && !requests.get(1).has("stream_options"), requests.size() + "");
         check("generic 400 answer arrived", J.obj(c.items, c.items.length() - 1).optString("text").equals("Recovered 400."), "");
+
+        System.out.println("18. human & Indian conversational turn-taking (hums, pauses, waits, stops, endings)");
+        check("pure hum ignored", TurnTaking.classify("ummm... hmm", false) == TurnTaking.Intent.HUM_ONLY, "");
+        check("Indic Devanagari & Gurmukhi hums ignored",
+                TurnTaking.classify("हम्म अम्म", false) == TurnTaking.Intent.HUM_ONLY
+                        && TurnTaking.classify("ਹੂੰ", false) == TurnTaking.Intent.HUM_ONLY, "");
+        TurnTaking.Analysis hold1 = TurnTaking.analyze("WhatsApp kholo aur", false, "en-IN");
+        check("dangling Hinglish 'aur' holds turn >= 3.5s",
+                hold1.intent == TurnTaking.Intent.HOLD_TURN && hold1.silenceMs >= 3500, hold1.intent + " " + hold1.silenceMs);
+        check("trailing hesitation 'mera matlab' holds turn",
+                TurnTaking.classify("Mom ko bolo mera matlab", false) == TurnTaking.Intent.HOLD_TURN, "");
+        check("trailing English 'and' holds turn",
+                TurnTaking.classify("Open YouTube Music and", false) == TurnTaking.Intent.HOLD_TURN, "");
+        check("explicit wait 'ek minute' / 'ruko zara' waits 25s",
+                TurnTaking.analyze("ruko zara", false, "hi-IN").intent == TurnTaking.Intent.WAIT_FOR_ME
+                        && TurnTaking.analyze("ek minute", false, "hi-IN").silenceMs >= 20000, "");
+        check("verbal stop 'bas karo' / 'ruk jao' / 'rehne do' stops immediately",
+                TurnTaking.classify("bas karo", false) == TurnTaking.Intent.STOP_NOW
+                        && TurnTaking.classify("ruk jao", false) == TurnTaking.Intent.STOP_NOW
+                        && TurnTaking.classify("rehne do", false) == TurnTaking.Intent.STOP_NOW
+                        && TurnTaking.classify("बस करो", false) == TurnTaking.Intent.STOP_NOW, "");
+        check("device command 'music band karo' / 'stop alarm' is NOT misclassified as STOP_NOW",
+                TurnTaking.classify("music band karo", false) == TurnTaking.Intent.COMPLETE_TURN
+                        && TurnTaking.classify("gaana band karo", false) == TurnTaking.Intent.COMPLETE_TURN
+                        && TurnTaking.classify("stop alarm", false) == TurnTaking.Intent.COMPLETE_TURN, "");
+        check("natural endings 'bas itna hi' / 'theek hai shukriya' / 'no thanks'",
+                TurnTaking.classify("bas itna hi", false) == TurnTaking.Intent.END_CONVERSATION
+                        && TurnTaking.classify("theek hai shukriya", true) == TurnTaking.Intent.END_CONVERSATION
+                        && TurnTaking.classify("no thanks", true) == TurnTaking.Intent.END_CONVERSATION, "");
+        check("follow-up backchannel 'achha theek hai' closes turn, initial 'achha' holds turn",
+                TurnTaking.classify("achha theek hai", true) == TurnTaking.Intent.BACKCHANNEL_ACK
+                        && TurnTaking.classify("achha", false) == TurnTaking.Intent.HOLD_TURN, "");
+        check("strips leading & trailing vocal hums cleanly",
+                "Mummy ko message karo".equals(TurnTaking.analyze("umm, Mummy ko message karo umm...", false, "en-IN").cleaned),
+                TurnTaking.analyze("umm, Mummy ko message karo umm...", false, "en-IN").cleaned);
+        check("detects Gurmukhi, Tamil, Devanagari & Roman Hinglish locales",
+                "pa-IN".equals(TurnTaking.detectLanguageHint("ਮੰਮੀ ਨੂੰ ਸੁਨੇਹਾ ਭੇਜੋ", "en-IN"))
+                        && "ta-IN".equals(TurnTaking.detectLanguageHint("அம்மாவுக்கு செய்தி அனுப்பு", "en-IN"))
+                        && "hi-IN".equals(TurnTaking.detectLanguageHint("मम्मी को मैसेज भेजो", "en-IN"))
+                        && "hi-IN".equals(TurnTaking.detectLanguageHint("Mummy ko bolo main ghar aa raha hoon", "en-IN"))
+                        && "en-IN".equals(TurnTaking.detectLanguageHint("Set an alarm for seven thirty", "en-IN")), "");
+
+        System.out.println("19. Sarvam AI client (Saaras v4 STT, Bulbul v3 TTS WAV, Mayura & sarvam-translate)");
+        String sarvamBase = "http://127.0.0.1:" + port + "/sarvam";
+        SarvamClient sc = new SarvamClient(sarvamBase, "sk-sarvam-test");
+        byte[] sampleWav = SarvamClient.buildWav(new short[]{100, -100, 250, -250}, 4, 16000);
+        SarvamClient.WavData parsedWav = SarvamClient.parseWav(sampleWav);
+        check("WAV encoder/decoder round-trip", parsedWav != null && parsedWav.sampleRate == 16000 && parsedWav.pcm.length == 8, "");
+
+        SarvamClient.SttResult stt = sc.transcribe(sampleWav, "unknown", "codemix");
+        check("Saaras v4 STT transcript & detected language",
+                "hi-IN".equals(stt.languageCode) && stt.transcript.contains("Mummy ko WhatsApp"), stt.transcript);
+        check("Saaras v4 multipart sent model=saaras:v4 & mode=codemix & api-subscription-key",
+                sarvamRawBodies.get(0).contains("saaras:v4") && sarvamRawBodies.get(0).contains("codemix")
+                        && sarvamRawBodies.get(0).contains("key=sk-sarvam-test"), "");
+
+        sarvamRequests.clear();
+        byte[] ttsWav = sc.synthesize("Namaste ji!", "hi-IN", "simran", 1.05);
+        SarvamClient.WavData ttsPcm = SarvamClient.parseWav(ttsWav);
+        check("Bulbul v3 TTS returns valid 22050Hz WAV bytes",
+                ttsPcm != null && ttsPcm.sampleRate == 22050 && sarvamRequests.get(0).optString("model").equals("bulbul:v3")
+                        && sarvamRequests.get(0).optString("speaker").equals("simran"), "");
+        List<String> split = SarvamClient.splitSentences("हाँ जी, स्विगी चेक कर लिया है। आपका ऑर्डर Rs. 450 का है और 8 मिनट में पहुँच जाएगा!");
+        check("splitSentences respects Devanagari danda without splitting Rs. 450", split.size() == 2, split.toString());
+
+        sarvamRequests.clear();
+        SarvamClient.TranslateResult tr1 = sc.translate("I am reaching in 10 minutes", "en-IN", "Hindi", "code-mixed");
+        check("code-mixed Hindi routes to mayura:v1",
+                "mayura:v1".equals(tr1.model) && "code-mixed".equals(sarvamRequests.get(0).optString("mode"))
+                        && "hi-IN".equals(sarvamRequests.get(0).optString("target_language_code")), sarvamRequests.get(0).toString());
+
+        sarvamRequests.clear();
+        SarvamClient.TranslateResult tr2 = sc.translate("Official notice for passengers", "en-IN", "Assamese", "formal");
+        check("22-language Assamese routes to sarvam-translate:v1",
+                "sarvam-translate:v1".equals(tr2.model) && "as-IN".equals(sarvamRequests.get(0).optString("target_language_code")), sarvamRequests.get(0).toString());
+
+        sarvamRequests.clear();
+        SarvamClient ow = new SarvamClient("", "", sarvamBase, "hf_test", SarvamClient.HF_MODEL_ID);
+        SarvamClient.TranslateResult tr3 = ow.translate("I have reached home.", "en-IN", "pa-IN", "openweights");
+        check("open-weights sarvamai/sarvam-translate sends official Gemma-3 system prompt",
+                !tr3.text.isEmpty()
+                        && sarvamRequests.get(0).optString("model").equals("sarvamai/sarvam-translate")
+                        && sarvamRequests.get(0).toString().contains("Translate the following sentence into Punjabi."),
+                sarvamRequests.get(0).toString());
+        check("Tools exposes translate_text as READ_ONLY valid tool",
+                Tools.READ_ONLY.contains("translate_text")
+                        && Tools.validate("translate_text", J.o("text", "Hello", "target_language", "hi-IN")) == null, "");
 
         System.out.println();
         System.out.println(passed + " passed, " + failures + " failed");

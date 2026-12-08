@@ -7,8 +7,9 @@
 }
 button.mo { cursor: pointer; border-radius: 50%; }
 button.mo:focus-visible { outline: 2px solid #F59E0B; outline-offset: 4px; }
-button.mo:active .mo-chassis { transform: scale(0.95); }
+button.mo:active .mo-chassis, button.mo.gl:active .mo-gl-canvas { transform: scale(0.95); }
 .mo-svg, .mo canvas { position: relative; display: block; overflow: visible; }
+.mo-gl-canvas { transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
 
 /* Calibrated warm-amber / emerald / cyan ambient bloom */
 .mo-aura {

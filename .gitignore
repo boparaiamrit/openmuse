@@ -1,4 +1,5 @@
 .env
+.cache/
 build/
 keys/
 web/node_modules/

@@ -190,8 +190,11 @@ public class Bubble implements Host {
         bubble.addView(dot, dlp);
 
         blp = new WindowManager.LayoutParams(size, size, type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
+        Gpu.enableOverlayParams(ctx, blp);
         blp.gravity = Gravity.TOP | Gravity.START;
         DisplayMetrics m = screen();
         blp.x = prefs(ctx).getInt("bubbleX", m.widthPixels - size - dp(8));
@@ -311,7 +314,9 @@ public class Bubble implements Host {
         expanded = true;
         dot.setVisibility(View.GONE);
         panel.setVisibility(View.VISIBLE);
-        plp.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+        plp.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
         try { wm.updateViewLayout(panel, plp); } catch (Exception ignored) {}
         setBubbleVisible(false);
         web.evaluateJavascript("window.dispatchEvent(new Event('muse-resume'))", null);
@@ -321,7 +326,9 @@ public class Bubble implements Host {
         if (panel == null || !expanded) return;
         expanded = false;
         panel.setVisibility(View.GONE);
-        plp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        plp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
         try { wm.updateViewLayout(panel, plp); } catch (Exception ignored) {}
         setBubbleVisible(true);
     }
@@ -394,8 +401,10 @@ public class Bubble implements Host {
         panel.addView(sheet, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, Math.round(init.heightPixels * 0.68f), Gravity.BOTTOM));
         plp = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
                         | (Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN : 0),
                 PixelFormat.TRANSLUCENT);
+        Gpu.enableOverlayParams(ctx, plp);
         panel.setVisibility(View.GONE);
         plp.gravity = Gravity.BOTTOM;
         if (Build.VERSION.SDK_INT < 30) plp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;

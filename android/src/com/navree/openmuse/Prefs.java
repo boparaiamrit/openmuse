@@ -8,6 +8,7 @@ import android.util.Base64;
 
 import com.navree.openmuse.core.Agent;
 import com.navree.openmuse.core.MetaClient;
+import com.navree.openmuse.core.SarvamClient;
 
 import org.json.JSONObject;
 
@@ -24,8 +25,9 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * App settings, the Meta API key (encrypted with a key that never leaves
- * Android Keystore) and the monthly spend counter.
+ * App settings, API keys (Meta Model API + Sarvam AI, both encrypted with an
+ * AES-256-GCM key that never leaves Android Keystore), voice preferences,
+ * and the monthly spend counter.
  */
 final class Prefs {
     private Prefs() {}
@@ -34,7 +36,7 @@ final class Prefs {
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("openmuse", Context.MODE_PRIVATE); }
 
-    // ------------------------------------------------------------------ key
+    // --------------------------------------------------------- keystore AES
 
     private static SecretKey keystoreKey() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
@@ -48,43 +50,48 @@ final class Prefs {
         return g.generateKey();
     }
 
-    static String setApiKey(Context c, String key) {
-        String k = key == null ? "" : key.trim();
+    private static String storeEncrypted(Context c, String prefix, String raw, int minLen) {
+        String k = raw == null ? "" : raw.trim();
         if (k.isEmpty()) return "The key is empty.";
-        if (k.contains(" ") || k.length() < 12) return "That does not look like an API key.";
+        if (k.contains(" ") || k.length() < minLen) return "That does not look like an API key.";
         try {
             Cipher ci = Cipher.getInstance("AES/GCM/NoPadding");
             ci.init(Cipher.ENCRYPT_MODE, keystoreKey());
             byte[] enc = ci.doFinal(k.getBytes(StandardCharsets.UTF_8));
             prefs(c).edit()
-                    .putString("keyIv", Base64.encodeToString(ci.getIV(), Base64.NO_WRAP))
-                    .putString("keyData", Base64.encodeToString(enc, Base64.NO_WRAP))
-                    .putString("keyHint", k.substring(k.length() - 4)).apply();
+                    .putString(prefix + "Iv", Base64.encodeToString(ci.getIV(), Base64.NO_WRAP))
+                    .putString(prefix + "Data", Base64.encodeToString(enc, Base64.NO_WRAP))
+                    .putString(prefix + "Hint", k.substring(Math.max(0, k.length() - 4))).apply();
             return "ok";
         } catch (Exception e) {
-            AppLog.i("key: cannot store: " + e.getClass().getSimpleName());
+            AppLog.i(prefix + ": cannot store: " + e.getClass().getSimpleName());
             return "Could not store the key securely on this phone.";
         }
     }
 
-    static void clearApiKey(Context c) {
-        prefs(c).edit().remove("keyIv").remove("keyData").remove("keyHint").apply();
+    private static void clearEncrypted(Context c, String prefix) {
+        prefs(c).edit().remove(prefix + "Iv").remove(prefix + "Data").remove(prefix + "Hint").apply();
     }
 
-    private static String appKey(Context c) {
+    private static String loadEncrypted(Context c, String prefix) {
         SharedPreferences p = prefs(c);
-        String iv = p.getString("keyIv", null), data = p.getString("keyData", null);
+        String iv = p.getString(prefix + "Iv", null), data = p.getString(prefix + "Data", null);
         if (iv == null || data == null) return "";
         try {
             Cipher ci = Cipher.getInstance("AES/GCM/NoPadding");
             ci.init(Cipher.DECRYPT_MODE, keystoreKey(), new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
             return new String(ci.doFinal(Base64.decode(data, Base64.NO_WRAP)), StandardCharsets.UTF_8);
         } catch (Exception e) {
-            // e.g. the keystore was reset after a backup restore: ask for the key again
-            AppLog.i("key: cannot decrypt (" + e.getClass().getSimpleName() + "); please enter it again");
+            AppLog.i(prefix + ": cannot decrypt (" + e.getClass().getSimpleName() + "); please enter it again");
             return "";
         }
     }
+
+    // --------------------------------------------------------- Meta API key
+
+    static String setApiKey(Context c, String key) { return storeEncrypted(c, "key", key, 12); }
+    static void clearApiKey(Context c) { clearEncrypted(c, "key"); }
+    private static String appKey(Context c) { return loadEncrypted(c, "key"); }
 
     /** The key from this phone's settings, else the one baked in from .env at build time. */
     static String apiKey(Context c) {
@@ -102,6 +109,60 @@ final class Prefs {
         if (src.equals("app")) return "…" + prefs(c).getString("keyHint", "");
         if (src.equals("build")) return "…" + BuildKey.KEY.substring(Math.max(0, BuildKey.KEY.length() - 4));
         return "";
+    }
+
+    // ------------------------------------------------------- Sarvam API key
+
+    static String setSarvamKey(Context c, String key) { return storeEncrypted(c, "sarvamKey", key, 8); }
+    static void clearSarvamKey(Context c) { clearEncrypted(c, "sarvamKey"); }
+    private static String appSarvamKey(Context c) { return loadEncrypted(c, "sarvamKey"); }
+
+    static String sarvamKey(Context c) {
+        String k = appSarvamKey(c);
+        return !k.isEmpty() ? k : BuildKey.SARVAM_KEY;
+    }
+
+    static String sarvamKeySource(Context c) {
+        if (!appSarvamKey(c).isEmpty()) return "app";
+        return BuildKey.SARVAM_KEY.isEmpty() ? "none" : "build";
+    }
+
+    static String sarvamKeyHint(Context c) {
+        String src = sarvamKeySource(c);
+        if (src.equals("app")) return "…" + prefs(c).getString("sarvamKeyHint", "");
+        if (src.equals("build")) return "…" + BuildKey.SARVAM_KEY.substring(Math.max(0, BuildKey.SARVAM_KEY.length() - 4));
+        return "";
+    }
+
+    // ----------------------------------------- Hugging Face token & Local GPU
+
+    static String setHfToken(Context c, String token) { return storeEncrypted(c, "hfToken", token, 8); }
+    static void clearHfToken(Context c) { clearEncrypted(c, "hfToken"); }
+    static String hfToken(Context c) { return loadEncrypted(c, "hfToken"); }
+    static boolean hasHfToken(Context c) { return !hfToken(c).isEmpty(); }
+    static String hfTokenHint(Context c) {
+        return hasHfToken(c) ? "…" + prefs(c).getString("hfTokenHint", "") : "";
+    }
+
+    static String activeLocalGpuModel(Context c) { return prefs(c).getString("activeLocalGpuModel", ""); }
+    static String customLocalGpuUrl(Context c) { return prefs(c).getString("customLocalGpuUrl", ""); }
+    static boolean preferLocalGpuTranslate(Context c) { return prefs(c).getBoolean("preferLocalGpuTranslate", true); }
+
+    static String voiceEngine(Context c) { return prefs(c).getString("voiceEngine", "auto"); }
+    static String sarvamMode(Context c) { return prefs(c).getString("sarvamMode", "codemix"); }
+    static String sarvamSpeaker(Context c) { return SarvamClient.normalizeSpeaker(prefs(c).getString("sarvamSpeaker", "simran")); }
+    static float sarvamPace(Context c) { return Math.max(0.75f, Math.min(1.35f, prefs(c).getFloat("sarvamPace", 1.04f))); }
+    static boolean bargeIn(Context c) { return prefs(c).getBoolean("bargeIn", true); }
+
+    static SarvamClient sarvamClient(Context c) {
+        SharedPreferences p = prefs(c);
+        return new SarvamClient(
+                p.getString("sarvamBaseUrl", SarvamClient.DEFAULT_BASE),
+                sarvamKey(c),
+                p.getString("sarvamTranslateUrl", ""),
+                "",
+                p.getString("sarvamTranslateModel", SarvamClient.HF_MODEL_ID)
+        );
     }
 
     // ------------------------------------------------------------- settings
@@ -123,6 +184,21 @@ final class Prefs {
             o.put("spentUsd", spent(c));
             o.put("policy", PhoneTools.policy(c));
             o.put("sensitiveScreenshots", p.getBoolean("sensitiveScreenshots", false));
+            // Sarvam AI & Indian Voice settings
+            o.put("hasSarvamKey", !sarvamKey(c).isEmpty());
+            o.put("sarvamKeySource", sarvamKeySource(c));
+            o.put("sarvamKeyHint", sarvamKeyHint(c));
+            o.put("sarvamBaseUrl", p.getString("sarvamBaseUrl", SarvamClient.DEFAULT_BASE));
+            o.put("sarvamTranslateUrl", p.getString("sarvamTranslateUrl", ""));
+            o.put("sarvamTranslateModel", p.getString("sarvamTranslateModel", SarvamClient.HF_MODEL_ID));
+            o.put("sarvamMode", sarvamMode(c));
+            o.put("sarvamSpeaker", sarvamSpeaker(c));
+            o.put("sarvamPace", (double) sarvamPace(c));
+            o.put("voiceEngine", voiceEngine(c));
+            o.put("bargeIn", bargeIn(c));
+            o.put("preferLocalGpuTranslate", preferLocalGpuTranslate(c));
+            o.put("hasHfToken", hasHfToken(c));
+            o.put("hfTokenHint", hfTokenHint(c));
         } catch (Exception ignored) {}
         return o;
     }
@@ -136,13 +212,55 @@ final class Prefs {
             if (err != null) return err;
             e.putString("baseUrl", b.isEmpty() ? MetaClient.DEFAULT_BASE : b);
         }
+        if (o.has("sarvamBaseUrl")) {
+            String b = o.optString("sarvamBaseUrl").trim();
+            String err = MetaClient.validateBase(b);
+            if (err != null) return err;
+            e.putString("sarvamBaseUrl", b.isEmpty() ? SarvamClient.DEFAULT_BASE : b);
+        }
+        if (o.has("sarvamTranslateUrl")) {
+            String b = o.optString("sarvamTranslateUrl").trim();
+            if (!b.isEmpty()) {
+                String err = MetaClient.validateBase(b);
+                if (err != null) return err;
+            }
+            e.putString("sarvamTranslateUrl", b);
+        }
+        if (o.has("sarvamTranslateModel")) {
+            String m = o.optString("sarvamTranslateModel").trim();
+            e.putString("sarvamTranslateModel", m.isEmpty() ? SarvamClient.HF_MODEL_ID : m);
+        }
+        if (o.has("sarvamMode")) {
+            String m = o.optString("sarvamMode");
+            if (m.matches("codemix|transcribe|translate|translit")) e.putString("sarvamMode", m);
+        }
+        if (o.has("sarvamSpeaker")) {
+            e.putString("sarvamSpeaker", SarvamClient.normalizeSpeaker(o.optString("sarvamSpeaker")));
+        }
+        if (o.has("sarvamPace")) {
+            e.putFloat("sarvamPace", (float) Math.max(0.75, Math.min(1.35, o.optDouble("sarvamPace", 1.04))));
+        }
+        if (o.has("voiceEngine")) {
+            String v = o.optString("voiceEngine");
+            if (v.matches("auto|local-gpu|sarvam|phone|device")) e.putString("voiceEngine", v);
+        }
+        if (o.has("bargeIn")) e.putBoolean("bargeIn", o.optBoolean("bargeIn", true));
+        if (o.has("preferLocalGpuTranslate")) e.putBoolean("preferLocalGpuTranslate", o.optBoolean("preferLocalGpuTranslate", true));
+        if (o.has("customLocalGpuUrl")) {
+            String u = o.optString("customLocalGpuUrl").trim();
+            if (!u.isEmpty()) {
+                String err = MetaClient.validateBase(u);
+                if (err != null) return err;
+            }
+            e.putString("customLocalGpuUrl", u);
+        }
         if (o.has("model")) {
             String m = o.optString("model");
             if (m.equals("spark") || m.equals("wonder") || m.equals("auto")) e.putString("model", m);
         }
         if (o.has("effort")) {
             String m = o.optString("effort");
-            if (m.matches("minimal|low|medium|high|xhigh|max|")) e.putString("effort", m); // never "none": the API rejects it
+            if (m.matches("minimal|low|medium|high|xhigh|max|")) e.putString("effort", m);
         }
         if (o.has("sparkId") && !o.optString("sparkId").trim().isEmpty()) e.putString("sparkId", o.optString("sparkId").trim());
         if (o.has("wonderId") && !o.optString("wonderId").trim().isEmpty()) e.putString("wonderId", o.optString("wonderId").trim());
